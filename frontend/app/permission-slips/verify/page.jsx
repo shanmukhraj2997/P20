@@ -33,6 +33,7 @@ export default function PermissionSlipVerificationPage() {
   const [overrideConflicting, setOverrideConflicting] = useState(false);
   const [overrideReason, setOverrideReason] = useState('');
   const [actionSubmitting, setActionSubmitting] = useState(false);
+  const [modalError, setModalError] = useState(null);
 
   const isAuthorized = user && (['dept_head', 'facility_mgr', 'admin'].includes(user.role) || user.is_superuser);
   const canOverrideRole = user && (['facility_mgr', 'admin'].includes(user.role) || user.is_superuser);
@@ -89,6 +90,7 @@ export default function PermissionSlipVerificationPage() {
     e.preventDefault();
     if (!verifySlipModal) return;
     setActionSubmitting(true);
+    setModalError(null);
     setFeedback(null);
     try {
       await api.permissionSlips.verify(verifySlipModal.id, verifyNotes.trim());
@@ -100,7 +102,7 @@ export default function PermissionSlipVerificationPage() {
       setVerifyNotes('');
       fetchSlips();
     } catch (err) {
-      setFeedback({ type: 'error', message: err.message || 'Verification failed.' });
+      setModalError(err.message || 'Verification failed.');
     } finally {
       setActionSubmitting(false);
     }
@@ -110,11 +112,12 @@ export default function PermissionSlipVerificationPage() {
   const handleRejectSubmit = async (e) => {
     e.preventDefault();
     if (!rejectSlipModal) return;
-    if (!rejectReason.trim()) {
-      alert('Mandatory rejection reason required.');
+    if (rejectReason.trim().length < 5) {
+      setModalError('Rejection reason must be at least 5 characters long.');
       return;
     }
     setActionSubmitting(true);
+    setModalError(null);
     setFeedback(null);
     try {
       await api.permissionSlips.reject(rejectSlipModal.id, rejectReason.trim());
@@ -126,7 +129,7 @@ export default function PermissionSlipVerificationPage() {
       setRejectReason('');
       fetchSlips();
     } catch (err) {
-      setFeedback({ type: 'error', message: err.message || 'Rejection failed.' });
+      setModalError(err.message || 'Rejection failed.');
     } finally {
       setActionSubmitting(false);
     }
@@ -137,13 +140,14 @@ export default function PermissionSlipVerificationPage() {
     setAllocateSlipModal(slip);
     setConflictsLoading(true);
     setConflictsData(null);
+    setModalError(null);
     setOverrideConflicting(false);
     setOverrideReason('');
     try {
       const data = await api.permissionSlips.conflicts(slip.id);
       setConflictsData(data);
     } catch (err) {
-      alert(err.message || 'Failed to inspect resource conflicts.');
+      setModalError(err.message || 'Failed to inspect resource conflicts.');
     } finally {
       setConflictsLoading(false);
     }
@@ -155,16 +159,17 @@ export default function PermissionSlipVerificationPage() {
     if (!allocateSlipModal) return;
 
     if (conflictsData?.has_conflicts && !overrideConflicting) {
-      alert('Room has active booking conflicts. Check "Override Conflicting Bookings" to displace them.');
+      setModalError('Room has active booking conflicts. Check "Authorize Conflict Override" to displace them.');
       return;
     }
 
     if (overrideConflicting && !overrideReason.trim()) {
-      alert('An administrative override justification reason is mandatory.');
+      setModalError('An administrative override justification reason is mandatory.');
       return;
     }
 
     setActionSubmitting(true);
+    setModalError(null);
     setFeedback(null);
     try {
       const resp = await api.permissionSlips.allocate(allocateSlipModal.id, {
@@ -178,7 +183,7 @@ export default function PermissionSlipVerificationPage() {
       setAllocateSlipModal(null);
       fetchSlips();
     } catch (err) {
-      setFeedback({ type: 'error', message: err.message || 'Room allocation failed.' });
+      setModalError(err.message || 'Room allocation failed.');
     } finally {
       setActionSubmitting(false);
     }
@@ -386,6 +391,7 @@ export default function PermissionSlipVerificationPage() {
                                   onClick={() => {
                                     setVerifySlipModal(slip);
                                     setVerifyNotes('');
+                                    setModalError(null);
                                   }}
                                   disabled={actionSubmitting}
                                   className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-medium px-2.5 py-1.5 rounded-lg transition"
@@ -396,6 +402,7 @@ export default function PermissionSlipVerificationPage() {
                                   onClick={() => {
                                     setRejectSlipModal(slip);
                                     setRejectReason('');
+                                    setModalError(null);
                                   }}
                                   disabled={actionSubmitting}
                                   className="bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-medium px-2.5 py-1.5 rounded-lg transition"
@@ -442,6 +449,11 @@ export default function PermissionSlipVerificationPage() {
                 </p>
 
                 <form onSubmit={handleVerifySubmit} className="space-y-4">
+                  {modalError && (
+                    <div className="p-3 bg-rose-950/40 border border-rose-500/40 rounded-xl text-xs text-rose-200">
+                      {modalError}
+                    </div>
+                  )}
                   <div>
                     <label className="block text-xs font-semibold text-white/80 mb-1">
                       Verification Notes (Optional)
@@ -488,6 +500,11 @@ export default function PermissionSlipVerificationPage() {
                 </p>
 
                 <form onSubmit={handleRejectSubmit} className="space-y-4">
+                  {modalError && (
+                    <div className="p-3 bg-rose-950/40 border border-rose-500/40 rounded-xl text-xs text-rose-200">
+                      {modalError}
+                    </div>
+                  )}
                   <div>
                     <label className="block text-xs font-semibold text-white/80 mb-1">
                       Mandatory Rejection Reason *
@@ -538,11 +555,18 @@ export default function PermissionSlipVerificationPage() {
                   </div>
                   <button
                     onClick={() => setAllocateSlipModal(null)}
+                    aria-label="Close modal"
                     className="text-white/50 hover:text-white text-lg font-mono"
                   >
                     ✕
                   </button>
                 </div>
+
+                {modalError && (
+                  <div className="p-3 bg-rose-950/40 border border-rose-500/40 rounded-xl text-xs text-rose-200">
+                    {modalError}
+                  </div>
+                )}
 
                 <div className="text-xs bg-white/5 p-3 rounded-xl border border-white/10 space-y-1">
                   <div><span className="text-white/50">Slip Ref:</span> <span className="font-semibold text-white">{allocateSlipModal.reference_number}</span></div>

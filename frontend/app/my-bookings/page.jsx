@@ -85,6 +85,35 @@ export default function MyBookingsPage() {
     }
   };
 
+  const triggerBlobDownload = (blob, filename) => {
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  };
+
+  const handleExportAllIcs = async () => {
+    try {
+      const blob = await api.bookings.downloadAllIcs();
+      triggerBlobDownload(blob, 'campus_bookings.ics');
+    } catch (err) {
+      alert(err.message || 'Failed to export calendar file.');
+    }
+  };
+
+  const handleExportBookingIcs = async (bookingId) => {
+    try {
+      const blob = await api.bookings.downloadBookingIcs(bookingId);
+      triggerBlobDownload(blob, `booking_${bookingId}.ics`);
+    } catch (err) {
+      alert(err.message || 'Failed to export booking calendar file.');
+    }
+  };
+
   const handleCheckIn = async (b) => {
     setActionLoadingId(b.id);
     try {
@@ -203,10 +232,10 @@ export default function MyBookingsPage() {
               </button>
 
               {/* Export All ICS Button */}
-              <a
-                href={api.bookings.exportAllIcsUrl()}
-                download="campus_bookings.ics"
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#F5F5F5] hover:bg-[#FFF3E6] text-[#111111] hover:text-[#D96A0B] border border-[#E5E5E5] hover:border-[#F58220] rounded-xl text-xs font-bold transition-all shadow-2xs"
+              <button
+                type="button"
+                onClick={handleExportAllIcs}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#F5F5F5] hover:bg-[#FFF3E6] text-[#111111] hover:text-[#D96A0B] border border-[#E5E5E5] hover:border-[#F58220] rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer"
                 id="export-all-ics-btn"
                 title="Download .ics calendar of all bookings"
               >
@@ -214,7 +243,7 @@ export default function MyBookingsPage() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                 </svg>
                 <span>Export (.ics)</span>
-              </a>
+              </button>
 
               {isStaffRole && (
                 <button
@@ -280,16 +309,16 @@ export default function MyBookingsPage() {
               </div>
 
               {isStaffRole && (
-                <button
-                  onClick={() => setShowScanModal(true)}
+                <Link
+                  href="/check-in"
                   className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#FFF3E6] hover:bg-[#F58220] text-[#D96A0B] hover:text-white border border-[#F58220]/40 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer"
                   id="staff-scan-button"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
                   </svg>
                   <span>Desk Check-In</span>
-                </button>
+                </Link>
               )}
             </div>
           </div>
@@ -301,6 +330,7 @@ export default function MyBookingsPage() {
             <ErrorState error={error} onRetry={fetchBookings} />
           ) : filteredBookings.length === 0 ? (
             <EmptyState
+              title="No Bookings Found"
               message={
                 statusFilter !== 'all'
                   ? `No bookings found with status '${statusFilter}'.`
@@ -409,10 +439,10 @@ export default function MyBookingsPage() {
                       </Link>
 
                       {/* Add to Calendar (.ics) export */}
-                      <a
-                        href={api.bookings.exportBookingIcsUrl(b.id)}
-                        download={`booking_${b.id}.ics`}
-                        className="px-3 py-2 bg-[#F5F5F5] hover:bg-white text-[#111111] border border-[#E5E5E5] text-xs font-semibold rounded-xl transition-all flex items-center space-x-1"
+                      <button
+                        type="button"
+                        onClick={() => handleExportBookingIcs(b.id)}
+                        className="px-3 py-2 bg-[#F5F5F5] hover:bg-white text-[#111111] border border-[#E5E5E5] text-xs font-semibold rounded-xl transition-all flex items-center space-x-1 cursor-pointer"
                         id={`export-ics-${b.id}`}
                         title="Add to Calendar (.ics)"
                       >
@@ -420,7 +450,7 @@ export default function MyBookingsPage() {
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                         </svg>
                         <span>Add to Calendar</span>
-                      </a>
+                      </button>
 
                       {!isCancelled && b.status !== 'checked_in' && b.status !== 'completed' && b.status !== 'no_show' && b.status !== 'rejected' && (
                         <button

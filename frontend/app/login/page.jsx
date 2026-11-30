@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import Image from 'next/image';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
@@ -9,7 +8,6 @@ import { api } from '@/lib/api';
 export default function LoginPage() {
   const { user, loading, login, register, error, setError } = useAuth();
   const router = useRouter();
-  const [logoError, setLogoError] = useState(false);
 
   React.useEffect(() => {
     if (!loading && user) {
@@ -127,23 +125,9 @@ export default function LoginPage() {
 
           {/* Top Brand Logo with Glass Badge */}
           <div className="relative z-20 flex items-center gap-3">
-            {!logoError ? (
-              <div className="relative w-10 h-10 flex items-center justify-center bg-white/25 backdrop-blur-md rounded-xl p-1 shadow-sm border border-white/30">
-                <Image
-                  src="/logo.png"
-                  alt="LPU Logo"
-                  width={36}
-                  height={36}
-                  className="object-contain"
-                  onError={() => setLogoError(true)}
-                  priority
-                />
-              </div>
-            ) : (
-              <div className="w-10 h-10 rounded-xl bg-white text-[#F58220] flex items-center justify-center font-black text-lg shadow-md">
-                LPU
-              </div>
-            )}
+            <div className="w-10 h-10 rounded-xl bg-white text-[#F58220] flex items-center justify-center font-black text-lg shadow-md">
+              LPU
+            </div>
             <span className="font-extrabold tracking-tight text-white text-base drop-shadow-sm">
               LPU Portal
             </span>
@@ -214,6 +198,7 @@ export default function LoginPage() {
                 <input
                   type="text"
                   required
+                  autoComplete="username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="Username / Student ID"
@@ -267,6 +252,7 @@ export default function LoginPage() {
                 <input
                   type="password"
                   required
+                  autoComplete={viewMode === 'register' ? 'new-password' : 'current-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Your Password"

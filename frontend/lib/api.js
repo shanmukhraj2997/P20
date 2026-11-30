@@ -49,6 +49,21 @@ export async function apiRequest(endpoint, options = {}) {
   return data;
 }
 
+export async function apiBlobRequest(endpoint) {
+  const baseUrl = getApiBaseUrl();
+  const token = typeof window !== 'undefined' ? localStorage.getItem('p20_auth_token') : null;
+  const res = await fetch(`${baseUrl}${endpoint}`, {
+    headers: {
+      ...(token ? { 'Authorization': `Token ${token}` } : {}),
+    },
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.detail || errData.message || `HTTP ${res.status}: Failed to download file`);
+  }
+  return res.blob();
+}
+
 export const api = {
   health: () => apiRequest('/health/'),
   roles: () => apiRequest('/accounts/roles/'),
@@ -110,6 +125,8 @@ export const api = {
     },
     exportAllIcsUrl: () => `${getApiBaseUrl()}/bookings/export.ics`,
     exportBookingIcsUrl: (id) => `${getApiBaseUrl()}/bookings/${id}/export.ics`,
+    downloadAllIcs: () => apiBlobRequest('/bookings/export.ics'),
+    downloadBookingIcs: (id) => apiBlobRequest(`/bookings/${id}/export.ics`),
   },
 
   // Official University Permission Slip System
@@ -192,29 +209,13 @@ export const api = {
       const qs = new URLSearchParams(params).toString();
       return apiRequest(`/analytics/dashboard/${qs ? `?${qs}` : ''}`);
     },
-    downloadBookingsCsv: async (params = {}) => {
+    downloadBookingsCsv: (params = {}) => {
       const qs = new URLSearchParams(params).toString();
-      const baseUrl = getApiBaseUrl();
-      const token = typeof window !== 'undefined' ? localStorage.getItem('p20_auth_token') : null;
-      const res = await fetch(`${baseUrl}/analytics/reports/bookings/export-csv/${qs ? `?${qs}` : ''}`, {
-        headers: {
-          ...(token ? { 'Authorization': `Token ${token}` } : {}),
-        },
-      });
-      if (!res.ok) throw new Error('Failed to export bookings CSV');
-      return res.blob();
+      return apiBlobRequest(`/analytics/reports/bookings/export-csv/${qs ? `?${qs}` : ''}`);
     },
-    downloadUsageCsv: async (params = {}) => {
+    downloadUsageCsv: (params = {}) => {
       const qs = new URLSearchParams(params).toString();
-      const baseUrl = getApiBaseUrl();
-      const token = typeof window !== 'undefined' ? localStorage.getItem('p20_auth_token') : null;
-      const res = await fetch(`${baseUrl}/analytics/reports/usage/export-csv/${qs ? `?${qs}` : ''}`, {
-        headers: {
-          ...(token ? { 'Authorization': `Token ${token}` } : {}),
-        },
-      });
-      if (!res.ok) throw new Error('Failed to export usage CSV');
-      return res.blob();
+      return apiBlobRequest(`/analytics/reports/usage/export-csv/${qs ? `?${qs}` : ''}`);
     },
   },
 };

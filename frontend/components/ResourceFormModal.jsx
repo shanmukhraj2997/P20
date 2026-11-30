@@ -101,6 +101,7 @@ export default function ResourceFormModal({
           </div>
           <button
             onClick={onClose}
+            aria-label="Close modal"
             className="text-[#6B6B6B] hover:text-[#111111] p-1.5 rounded-lg hover:bg-white transition-colors cursor-pointer"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

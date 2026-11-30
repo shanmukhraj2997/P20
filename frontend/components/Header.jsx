@@ -69,10 +69,18 @@ export default function Header() {
   };
 
   const mobileNav = [
-    { name: 'Dashboard', href: '/dashboard' },
-    { name: 'Resource Catalogue', href: '/resources' },
-    { name: 'My Bookings', href: '/my-bookings' },
-  ];
+    { name: 'Dashboard', href: '/dashboard', roles: ['student', 'faculty', 'custodian', 'dept_head', 'facility_mgr', 'admin'] },
+    { name: 'Resource Catalogue', href: '/resources', roles: ['student', 'faculty', 'custodian', 'dept_head', 'facility_mgr', 'admin'] },
+    { name: 'My Bookings', href: '/my-bookings', roles: ['student', 'faculty', 'custodian', 'dept_head', 'facility_mgr', 'admin'] },
+    { name: 'Permission Slips', href: '/permission-slips', roles: ['student', 'faculty', 'custodian', 'dept_head', 'facility_mgr', 'admin'] },
+    { name: 'Verify Slips', href: '/permission-slips/verify', roles: ['dept_head', 'facility_mgr', 'admin'] },
+    { name: 'Timetable Schedule', href: '/timetable', roles: ['student', 'faculty', 'dept_head', 'facility_mgr', 'admin'] },
+    { name: 'Approvals', href: '/approvals', roles: ['custodian', 'dept_head', 'facility_mgr', 'admin'] },
+    { name: 'Check-in / Check-out', href: '/check-in', roles: ['custodian', 'dept_head', 'facility_mgr', 'admin'] },
+    { name: 'Maintenance & Downtime', href: '/maintenance', roles: ['custodian', 'facility_mgr', 'admin'] },
+    { name: 'Consumables & Stock', href: '/consumables', roles: ['custodian', 'facility_mgr', 'admin'] },
+    { name: 'Analytics & Reporting', href: '/analytics', roles: ['custodian', 'dept_head', 'facility_mgr', 'admin'] },
+  ].filter((item) => !user || item.roles.includes(user.role) || user.is_superuser);
 
   return (
     <>

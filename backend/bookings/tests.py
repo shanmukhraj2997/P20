@@ -463,7 +463,7 @@ class BookingEngineTests(TestCase):
 
     def test_operating_hours_rejection_and_success(self):
         url = reverse('booking-list-create')
-        now = timezone.now()
+        now = timezone.localtime(timezone.now())
         target_day = (now + timedelta(days=3))
         day_of_week = target_day.weekday()
 

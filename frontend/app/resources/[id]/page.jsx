@@ -30,8 +30,9 @@ export default function ResourceDetailsPage({ params }) {
   }, [user, authLoading, router]);
 
   useEffect(() => {
+    if (!user) return;
     api.resourceTypes().then(setTypes).catch(() => {});
-  }, []);
+  }, [user]);
 
   const loadResource = () => {
     if (user && id) {

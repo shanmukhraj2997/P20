@@ -41,12 +41,13 @@ export default function ResourceCataloguePage() {
     }
   }, [user, authLoading, router]);
 
-  // Fetch Resource Types on Mount
+  // Fetch Resource Types when authenticated
   useEffect(() => {
+    if (!user) return;
     api.resourceTypes()
       .then((data) => setTypes(data))
       .catch(() => {});
-  }, []);
+  }, [user]);
 
   // Fetch Resources with Filters
   const fetchResources = useCallback(async () => {
@@ -200,6 +201,7 @@ export default function ResourceCataloguePage() {
             <ErrorState error={error} onRetry={fetchResources} />
           ) : resources.length === 0 ? (
             <EmptyState
+              title="No Resources Found"
               message={
                 search || selectedType || selectedStatus || minCapacity
                   ? "No campus resources matched your search filter criteria."

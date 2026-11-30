@@ -149,7 +149,15 @@ export default function AnalyticsDashboardPage() {
                   Module M9 • Intelligence
                 </span>
                 <span className="text-xs text-[#6B6B6B]">
-                  Scope: {user?.role_display || user?.role} ({data?.scope || 'calculating...'})
+                  Scope: {user?.role_display || user?.role} (
+                  {isUnauthorized
+                    ? 'Restricted'
+                    : loading
+                    ? 'loading...'
+                    : data?.summary?.date_range
+                    ? `${data.summary.date_range.start_date} to ${data.summary.date_range.end_date}`
+                    : 'Active'}
+                  )
                 </span>
               </div>
               <h1 className="text-2xl font-bold text-[#111111]">Analytics & Utilization Reporting</h1>
@@ -219,7 +227,7 @@ export default function AnalyticsDashboardPage() {
                   <option value="">All Scoped Resources</option>
                   {resourceList.map((r) => (
                     <option key={r.id} value={r.id}>
-                      {r.name} ({r.code})
+                      {r.name} ({r.location || r.resource_type_name || 'Campus'})
                     </option>
                   ))}
                 </select>
@@ -292,20 +300,28 @@ export default function AnalyticsDashboardPage() {
 
                 <div className="bg-white rounded-xl p-4 border border-[#E5E5E5] shadow-xs">
                   <div className="text-[11px] font-semibold text-[#6B6B6B] uppercase tracking-wider">Avg Utilization</div>
-                  <div className="text-2xl font-bold text-emerald-700 mt-2">{data.summary.average_utilization_pct}%</div>
+                  <div className="text-2xl font-bold text-emerald-700 mt-2">{data.summary?.overall_utilization_rate ?? 0}%</div>
                   <div className="text-[10px] text-[#6B6B6B] mt-1">Of available operating capacity</div>
                 </div>
 
                 <div className="bg-white rounded-xl p-4 border border-[#E5E5E5] shadow-xs">
                   <div className="text-[11px] font-semibold text-[#6B6B6B] uppercase tracking-wider">Cancellation Rate</div>
-                  <div className="text-2xl font-bold text-amber-700 mt-2">{data.performance_rates.cancellation_rate_pct}%</div>
-                  <div className="text-[10px] text-[#6B6B6B] mt-1">{data.performance_rates.cancelled_bookings} cancelled bookings</div>
+                  <div className="text-2xl font-bold text-amber-700 mt-2">
+                    {data.cancellation_no_show_stats?.cancellation_rate ?? data.summary?.cancellation_rate ?? 0}%
+                  </div>
+                  <div className="text-[10px] text-[#6B6B6B] mt-1">
+                    {data.cancellation_no_show_stats?.cancelled ?? 0} cancelled bookings
+                  </div>
                 </div>
 
                 <div className="bg-white rounded-xl p-4 border border-[#E5E5E5] shadow-xs">
                   <div className="text-[11px] font-semibold text-[#6B6B6B] uppercase tracking-wider">No-Show Rate</div>
-                  <div className="text-2xl font-bold text-rose-700 mt-2">{data.performance_rates.no_show_rate_pct}%</div>
-                  <div className="text-[10px] text-[#6B6B6B] mt-1">{data.performance_rates.no_show_bookings} auto-released slots</div>
+                  <div className="text-2xl font-bold text-rose-700 mt-2">
+                    {data.cancellation_no_show_stats?.no_show_rate ?? data.summary?.no_show_rate ?? 0}%
+                  </div>
+                  <div className="text-[10px] text-[#6B6B6B] mt-1">
+                    {data.cancellation_no_show_stats?.no_show ?? 0} auto-released slots
+                  </div>
                 </div>
               </div>
 
@@ -320,10 +336,10 @@ export default function AnalyticsDashboardPage() {
                     </div>
                   </div>
 
-                  {data.utilization && data.utilization.length > 0 ? (
+                  {data.utilization_per_resource && data.utilization_per_resource.length > 0 ? (
                     <div className="h-72 w-full">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={data.utilization} margin={{ top: 10, right: 20, left: 0, bottom: 25 }}>
+                        <BarChart data={data.utilization_per_resource} margin={{ top: 10, right: 20, left: 0, bottom: 25 }}>
                           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E5E5" />
                           <XAxis
                             dataKey="resource_name"
@@ -338,7 +354,7 @@ export default function AnalyticsDashboardPage() {
                             formatter={(val, name, item) => [`${val}% (${item.payload.booked_hours} hrs)`, 'Utilization']}
                             labelFormatter={(label) => `Resource: ${label}`}
                           />
-                          <Bar dataKey="utilization_pct" fill="#F58220" radius={[4, 4, 0, 0]} />
+                          <Bar dataKey="utilization_rate" fill="#F58220" radius={[4, 4, 0, 0]} />
                         </BarChart>
                       </ResponsiveContainer>
                     </div>
@@ -356,12 +372,12 @@ export default function AnalyticsDashboardPage() {
                     <p className="text-xs text-[#6B6B6B] mt-0.5">Share of reservations by resource type</p>
                   </div>
 
-                  {data.bookings_by_resource_type && data.bookings_by_resource_type.length > 0 ? (
+                  {data.bookings_by_type && data.bookings_by_type.length > 0 ? (
                     <div className="h-72 w-full mt-2">
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
                           <Pie
-                            data={data.bookings_by_resource_type}
+                            data={data.bookings_by_type}
                             dataKey="count"
                             nameKey="type_name"
                             cx="50%"
@@ -370,11 +386,11 @@ export default function AnalyticsDashboardPage() {
                             outerRadius={80}
                             paddingAngle={3}
                           >
-                            {data.bookings_by_resource_type.map((entry, index) => (
+                            {data.bookings_by_type.map((entry, index) => (
                               <Cell key={`cell-${index}`} fill={CATEGORY_COLORS[index % CATEGORY_COLORS.length]} />
                             ))}
                           </Pie>
-                          <Tooltip formatter={(value, name, item) => [`${value} bookings (${item.payload.percentage_pct}%)`, name]} />
+                          <Tooltip formatter={(value, name, item) => [`${value} bookings (${item.payload.percentage}%)`, name]} />
                           <Legend verticalAlign="bottom" height={36} wrapperStyle={{ fontSize: '11px' }} />
                         </PieChart>
                       </ResponsiveContainer>
@@ -408,7 +424,7 @@ export default function AnalyticsDashboardPage() {
                           </linearGradient>
                         </defs>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E5E5" />
-                        <XAxis dataKey="hour_label" tick={{ fontSize: 10, fill: '#6B6B6B' }} />
+                        <XAxis dataKey="hour" tick={{ fontSize: 10, fill: '#6B6B6B' }} />
                         <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#6B6B6B' }} />
                         <Tooltip formatter={(val) => [`${val} active slots`, 'Bookings']} />
                         <Area type="monotone" dataKey="count" stroke="#F58220" strokeWidth={2} fillOpacity={1} fill="url(#colorCount)" />
@@ -430,7 +446,7 @@ export default function AnalyticsDashboardPage() {
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={data.peak_weekdays} margin={{ top: 10, right: 20, left: -10, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E5E5" />
-                        <XAxis dataKey="day_name" tick={{ fontSize: 10, fill: '#6B6B6B' }} />
+                        <XAxis dataKey="day" tick={{ fontSize: 10, fill: '#6B6B6B' }} />
                         <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#6B6B6B' }} />
                         <Tooltip formatter={(val) => [`${val} bookings`, 'Total']} />
                         <Bar dataKey="count" fill="#111111" radius={[4, 4, 0, 0]} />
@@ -469,7 +485,7 @@ export default function AnalyticsDashboardPage() {
                             <td className="py-3 px-3 font-semibold text-[#6B6B6B]">{idx + 1}</td>
                             <td className="py-3 px-3">
                               <div className="font-semibold text-[#111111]">{u.full_name || u.username}</div>
-                              <div className="text-[10px] text-[#6B6B6B] font-mono">@{u.username} • {u.email}</div>
+                              <div className="text-[10px] text-[#6B6B6B] font-mono">@{u.username}{u.email ? ` • ${u.email}` : ''}</div>
                             </td>
                             <td className="py-3 px-3">
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F5F5F5] text-[#111111] border border-[#E5E5E5] capitalize">
@@ -477,8 +493,8 @@ export default function AnalyticsDashboardPage() {
                               </span>
                             </td>
                             <td className="py-3 px-3 text-[#6B6B6B]">{u.department || 'General'}</td>
-                            <td className="py-3 px-3 text-right font-bold text-[#F58220]">{u.booking_count}</td>
-                            <td className="py-3 px-3 text-right font-mono text-[#111111]">{u.total_hours} hrs</td>
+                            <td className="py-3 px-3 text-right font-bold text-[#F58220]">{u.bookings_count ?? u.booking_count ?? 0}</td>
+                            <td className="py-3 px-3 text-right font-mono text-[#111111]">{u.hours_booked ?? u.total_hours ?? 0} hrs</td>
                           </tr>
                         ))}
                       </tbody>

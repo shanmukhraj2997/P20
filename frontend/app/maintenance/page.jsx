@@ -306,6 +306,7 @@ export default function MaintenancePage() {
             <ErrorState error={error} onRetry={fetchData} />
           ) : filteredWindows.length === 0 ? (
             <EmptyState
+              title="No Maintenance Windows Found"
               message={
                 kindFilter !== 'all' || resourceFilter !== 'all'
                   ? 'No maintenance schedules matching the selected filter criteria.'

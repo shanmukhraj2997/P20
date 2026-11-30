@@ -2,6 +2,7 @@ from datetime import datetime, time, timedelta, timezone as dt_timezone
 from psycopg2.extras import DateTimeTZRange
 from psycopg2.errors import ExclusionViolation
 from django.db import models, transaction, IntegrityError, DatabaseError
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.views import APIView
@@ -280,10 +281,15 @@ class BookingListCreateView(APIView):
             if not rules.exists():
                 rules = AvailabilityRule.objects.filter(resource__isnull=True, active=True)
             if rules.exists():
-                day_rules = rules.filter(day_of_week=occ_s.weekday())
+                occ_s_local = timezone.localtime(occ_s)
+                occ_e_local = timezone.localtime(occ_e)
+                day_rules = rules.filter(day_of_week=occ_s_local.weekday())
                 if not day_rules.exists():
                     return f"Resource '{resource.name}' is closed on this day"
-                within = any(r.start_time <= occ_s.time() and occ_e.time() <= r.end_time for r in day_rules)
+                within = (
+                    occ_s_local.date() == occ_e_local.date()
+                    and any(r.start_time <= occ_s_local.time() and occ_e_local.time() <= r.end_time for r in day_rules)
+                )
                 if not within:
                     return "Outside resource operating hours"
             # 3. Existing active booking slot overlap
@@ -717,7 +723,7 @@ def execute_booking_checkin(booking, user, resource_id=None, force=False):
 
     # 1. Prevent duplicate check-in
     if booking.status == Booking.STATUS_CHECKED_IN:
-        checkin_time_str = booking.checked_in_at.strftime('%I:%M %p') if booking.checked_in_at else "previously"
+        checkin_time_str = timezone.localtime(booking.checked_in_at).strftime('%I:%M %p') if booking.checked_in_at else "previously"
         return Response({
             "error": "already_checked_in",
             "detail": f"This booking has already been checked in at {checkin_time_str}.",
@@ -785,10 +791,11 @@ def execute_booking_checkin(booking, user, resource_id=None, force=False):
     bypass_window = force and (is_custodian or is_dept_head or is_staff)
     if not bypass_window:
         if now < window_start:
+            local_window_start = timezone.localtime(window_start)
             return Response({
                 "error": "checkin_too_early",
-                "detail": f"Check-in is not yet open. Window opens 15 minutes prior to start time (at {window_start.strftime('%I:%M %p')}).",
-                "message": f"Check-in is not yet open. Window opens 15 minutes prior to start time (at {window_start.strftime('%I:%M %p')})."
+                "detail": f"Check-in is not yet open. Window opens 15 minutes prior to start time (at {local_window_start.strftime('%I:%M %p')}).",
+                "message": f"Check-in is not yet open. Window opens 15 minutes prior to start time (at {local_window_start.strftime('%I:%M %p')})."
             }, status=status.HTTP_400_BAD_REQUEST)
 
         if now > slot_end:
@@ -811,7 +818,7 @@ def execute_booking_checkin(booking, user, resource_id=None, force=False):
     with transaction.atomic():
         locked = Booking.objects.select_for_update().select_related('resource', 'requester').get(pk=booking.pk)
         if locked.status == Booking.STATUS_CHECKED_IN:
-            checkin_time_str = locked.checked_in_at.strftime('%I:%M %p') if locked.checked_in_at else "previously"
+            checkin_time_str = timezone.localtime(locked.checked_in_at).strftime('%I:%M %p') if locked.checked_in_at else "previously"
             return Response({
                 "error": "already_checked_in",
                 "detail": f"This booking has already been checked in at {checkin_time_str}.",
@@ -889,7 +896,7 @@ class BookingCheckOutView(APIView):
         with transaction.atomic():
             locked = Booking.objects.select_for_update().select_related('resource', 'requester').get(pk=booking.pk)
             if locked.status == Booking.STATUS_COMPLETED:
-                checkout_time_str = locked.checked_out_at.strftime('%I:%M %p') if locked.checked_out_at else "previously"
+                checkout_time_str = timezone.localtime(locked.checked_out_at).strftime('%I:%M %p') if locked.checked_out_at else "previously"
                 return Response({
                     "error": "already_checked_out",
                     "detail": f"This booking has already been checked out at {checkout_time_str}.",

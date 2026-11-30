@@ -161,16 +161,18 @@ class BookingCreateSerializer(serializers.Serializer):
                 rules = AvailabilityRule.objects.filter(resource__isnull=True, active=True)
 
             if rules.exists():
-                day_of_week = start_time.weekday()
+                local_start = timezone.localtime(start_time)
+                local_end = timezone.localtime(end_time)
+                day_of_week = local_start.weekday()
                 day_rules = rules.filter(day_of_week=day_of_week)
                 if not day_rules.exists():
                     raise serializers.ValidationError({
                         "non_field_errors": f"Resource '{resource.name}' is not open for bookings on this day."
                     })
 
-                booking_start_time = start_time.time()
-                booking_end_time = end_time.time()
-                is_single_day = start_time.date() == end_time.date()
+                booking_start_time = local_start.time()
+                booking_end_time = local_end.time()
+                is_single_day = local_start.date() == local_end.date()
 
                 within_hours = False
                 if is_single_day:

@@ -223,6 +223,7 @@ export default function ApprovalsPage() {
           {/* Empty State */}
           {!loading && !error && bookings.length === 0 && (
             <EmptyState
+              title={filter === 'pending' ? 'No Pending Approvals' : 'No Scoped Bookings'}
               message={
                 filter === 'pending'
                   ? 'All requested reservations within your jurisdiction have been reviewed and processed.'

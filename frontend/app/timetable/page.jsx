@@ -347,7 +347,7 @@ MEC105,1,Friday,10:00,12:00,2026-08-01,2026-12-15`;
                 ) : error ? (
                   <ErrorState error={error} onRetry={fetchSchedules} />
                 ) : schedules.length === 0 ? (
-                  <EmptyState message="No timetable schedules have been imported yet. Use the CSV importer above to register course allocations." />
+                  <EmptyState title="No Timetable Schedules Found" message="No timetable schedules have been imported yet. Use the CSV importer above to register course allocations." />
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {schedules.map((s) => (
