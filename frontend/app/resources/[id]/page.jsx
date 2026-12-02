@@ -85,17 +85,17 @@ export default function ResourceDetailsPage({ params }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F5F5] flex flex-col">
+    <div className="min-h-screen flex flex-col">
       <Header />
       <div className="flex flex-1">
         <Sidebar />
 
-        <main className="flex-1 p-8 space-y-6">
+        <main className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
           {/* Back Navigation Bar */}
           <div className="flex items-center justify-between">
             <Link
               href="/resources"
-              className="inline-flex items-center space-x-2 text-xs font-semibold text-[#111111] hover:text-[#F58220] bg-white px-3.5 py-2 rounded-xl border border-[#E5E5E5] hover:border-[#F58220] shadow-2xs transition-all"
+              className="inline-flex items-center space-x-2 text-xs font-semibold text-[#111111] hover:text-[#F58220] glass-panel px-4 py-2 rounded-full hover:border-[#F58220]/50 transition-all"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -103,11 +103,11 @@ export default function ResourceDetailsPage({ params }) {
               <span>Back to Catalogue</span>
             </Link>
 
-            <span className="text-xs text-[#6B6B6B] font-mono">Resource ID: #{id}</span>
+            <span className="text-xs text-[#6B6B6B] font-mono glass-panel-soft px-3 py-1 rounded-full">Resource #{id}</span>
           </div>
 
           {toastMsg && (
-            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-semibold shadow-2xs flex items-center justify-between">
+            <div className="p-4 rounded-2xl bg-emerald-50/85 backdrop-blur-md border border-emerald-300 text-emerald-900 text-xs font-semibold shadow-sm flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <svg className="w-5 h-5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
@@ -119,28 +119,28 @@ export default function ResourceDetailsPage({ params }) {
           )}
 
           {loading ? (
-            <div className="bg-white rounded-2xl p-12 border border-[#E5E5E5] text-center animate-pulse">
-              <div className="bg-[#E5E5E5] h-64 rounded-xl w-full mb-6"></div>
-              <div className="bg-[#E5E5E5] h-6 rounded w-1/2 mx-auto mb-3"></div>
-              <div className="bg-[#E5E5E5] h-4 rounded w-3/4 mx-auto"></div>
+            <div className="glass-panel rounded-3xl p-12 text-center animate-pulse">
+              <div className="bg-white/60 h-64 rounded-2xl w-full mb-6"></div>
+              <div className="bg-white/60 h-6 rounded w-1/2 mx-auto mb-3"></div>
+              <div className="bg-white/60 h-4 rounded w-3/4 mx-auto"></div>
             </div>
           ) : error || !resource ? (
-            <div className="bg-rose-50 rounded-2xl p-10 text-center border border-rose-300">
+            <div className="bg-rose-50/85 backdrop-blur-xl rounded-3xl p-10 text-center border border-rose-300">
               <h3 className="text-base font-bold text-rose-900">Resource Not Found</h3>
               <p className="text-xs text-rose-700 mt-1">{error || 'The requested resource does not exist or has been removed.'}</p>
-              <Link href="/resources" className="mt-4 inline-block px-4 py-2 bg-rose-600 text-white text-xs font-semibold rounded-lg">
+              <Link href="/resources" className="mt-4 inline-block px-4 py-2 bg-rose-600 text-white text-xs font-semibold rounded-xl">
                 Return to Catalogue
               </Link>
             </div>
           ) : (
             <div className="space-y-6">
-              {/* Main Detail Header Card */}
-              <div className="bg-white rounded-2xl border border-[#E5E5E5] shadow-2xs overflow-hidden">
-                <div className="relative h-72 md:h-80 w-full bg-[#111111]">
+              {/* Main Parallax Detail Hero Card */}
+              <div className="glass-panel rounded-3xl overflow-hidden group">
+                <div className="relative h-72 md:h-80 w-full bg-[#111111] overflow-hidden">
                   <img
                     src={resource.image_url || fallbackImage}
                     alt={resource.name}
-                    className="w-full h-full object-cover opacity-90"
+                    className="w-full h-full object-cover opacity-90 group-hover:scale-105 transition-transform duration-700"
                     onError={(e) => { e.target.src = fallbackImage; }}
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#111111] via-[#111111]/40 to-transparent"></div>
@@ -202,7 +202,7 @@ export default function ResourceDetailsPage({ params }) {
 
               {/* Custodian Management Bar */}
               {isCustodianOrAdmin && (
-                <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                <div className="bg-amber-50/80 backdrop-blur-xl border border-amber-300/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
                   <div className="flex items-center space-x-2.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
                     <span className="text-xs font-bold text-amber-950">Custodian Management Console:</span>
@@ -231,8 +231,8 @@ export default function ResourceDetailsPage({ params }) {
                 {/* Column 1 & 2: Overview & Features */}
                 <div className="lg:col-span-2 space-y-6">
                   {/* Description Box */}
-                  <div className="bg-white p-6 rounded-2xl border border-[#E5E5E5] shadow-2xs">
-                    <h3 className="text-sm font-bold text-[#111111] mb-2 uppercase tracking-wider text-xs">
+                  <div className="glass-panel p-6 rounded-3xl">
+                    <h3 className="text-xs font-bold text-[#111111] mb-2 uppercase tracking-wider">
                       Resource Description & Usage Rules
                     </h3>
                     <p className="text-xs text-[#6B6B6B] leading-relaxed whitespace-pre-line">
@@ -241,14 +241,14 @@ export default function ResourceDetailsPage({ params }) {
                   </div>
 
                   {/* Features & Equipment List */}
-                  <div className="bg-white p-6 rounded-2xl border border-[#E5E5E5] shadow-2xs">
-                    <h3 className="text-sm font-bold text-[#111111] mb-3 uppercase tracking-wider text-xs">
+                  <div className="glass-panel p-6 rounded-3xl">
+                    <h3 className="text-xs font-bold text-[#111111] mb-3 uppercase tracking-wider">
                       Included Equipment & Facility Features
                     </h3>
                     {resource.features && resource.features.length > 0 ? (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {resource.features.map((feat, idx) => (
-                          <div key={idx} className="flex items-center space-x-2 p-2.5 bg-[#F5F5F5] rounded-xl border border-[#E5E5E5] text-xs text-[#111111]">
+                          <div key={idx} className="flex items-center space-x-2 p-2.5 glass-panel-soft rounded-xl text-xs text-[#111111]">
                             <div className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
                               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
@@ -267,25 +267,25 @@ export default function ResourceDetailsPage({ params }) {
                 {/* Column 3: Resource Specs & Custodian Contact Card */}
                 <div className="space-y-6">
                   {/* Resource Specifications Box */}
-                  <div className="bg-white p-6 rounded-2xl border border-[#E5E5E5] shadow-2xs">
+                  <div className="glass-panel p-6 rounded-3xl">
                     <h3 className="text-xs font-bold text-[#111111] uppercase tracking-wider mb-4">
                       Resource Specifications
                     </h3>
 
                     <div className="space-y-3.5 text-xs">
-                      <div className="flex justify-between py-1.5 border-b border-[#E5E5E5]">
+                      <div className="flex justify-between py-1.5 border-b border-black/5">
                         <span className="text-[#6B6B6B]">Category Type</span>
                         <span className="font-semibold text-[#111111]">{resource.resource_type_detail?.name}</span>
                       </div>
-                      <div className="flex justify-between py-1.5 border-b border-[#E5E5E5]">
+                      <div className="flex justify-between py-1.5 border-b border-black/5">
                         <span className="text-[#6B6B6B]">Maximum Capacity</span>
                         <span className="font-semibold text-[#111111]">{resource.capacity} Seats</span>
                       </div>
-                      <div className="flex justify-between py-1.5 border-b border-[#E5E5E5]">
+                      <div className="flex justify-between py-1.5 border-b border-black/5">
                         <span className="text-[#6B6B6B]">Physical Location</span>
                         <span className="font-semibold text-[#111111] text-right max-w-[180px]">{resource.location}</span>
                       </div>
-                      <div className="flex justify-between py-1.5 border-b border-[#E5E5E5]">
+                      <div className="flex justify-between py-1.5 border-b border-black/5">
                         <span className="text-[#6B6B6B]">Operational Status</span>
                         <StatusBadge status={resource.status} display={resource.status_display} />
                       </div>
@@ -293,7 +293,7 @@ export default function ResourceDetailsPage({ params }) {
                   </div>
 
                   {/* Resource Custodian Contact Card */}
-                  <div className="bg-[#111111] text-white p-6 rounded-2xl border border-[#222222] shadow-lg">
+                  <div className="glass-dark text-white p-6 rounded-3xl">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-[#F58220] mb-2">
                       Resource Custodian
                     </div>

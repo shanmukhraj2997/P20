@@ -93,28 +93,28 @@ export default function ResourceCataloguePage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F5F5] flex flex-col">
+    <div className="min-h-screen flex flex-col">
       <Header />
       <div className="flex flex-1">
         <Sidebar />
 
-        <main className="flex-1 p-8 space-y-6">
+        <main className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
           {/* Page Banner */}
-          <div className="bg-white p-6 rounded-2xl border border-[#E5E5E5] shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="glass-panel p-6 rounded-3xl flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div className="flex items-center space-x-2 text-xs text-[#F58220] font-bold uppercase tracking-wider mb-1">
-                <span>Module M1</span>
+                <span>Campus Directory</span>
                 <span>•</span>
-                <span>Campus Infrastructure & Facilities</span>
+                <span>Infrastructure & Facilities</span>
               </div>
-              <h2 className="text-2xl font-bold text-[#111111]">Resource Catalogue</h2>
+              <h2 className="text-2xl font-extrabold text-[#111111] tracking-tight">Resource Catalogue</h2>
               <p className="text-xs text-[#6B6B6B] mt-1 max-w-xl">
                 Browse classrooms, laboratories, specialized research equipment, seminar halls, meeting rooms, and sports facilities.
               </p>
             </div>
 
             <div className="flex items-center space-x-3">
-              <div className="bg-[#F5F5F5] px-4 py-2.5 rounded-xl border border-[#E5E5E5] text-right">
+              <div className="glass-panel-soft px-4 py-2.5 rounded-2xl text-right">
                 <div className="text-[11px] text-[#6B6B6B] font-medium">Matching Resources</div>
                 <div className="text-lg font-black text-[#F58220]">{resources.length}</div>
               </div>
@@ -122,7 +122,7 @@ export default function ResourceCataloguePage() {
               {isStaffRole && (
                 <button
                   onClick={() => setShowAddModal(true)}
-                  className="px-4 py-3 bg-[#F58220] hover:bg-[#D96A0B] text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center space-x-1.5 shrink-0 focus:ring-2 focus:ring-[#F58220] cursor-pointer"
+                  className="px-4 py-3 bg-gradient-to-r from-[#FF7B3D] via-[#F58220] to-[#FFA048] hover:opacity-95 text-white text-xs font-bold rounded-2xl shadow-lg shadow-orange-500/25 transition-all flex items-center space-x-1.5 shrink-0 focus:ring-2 focus:ring-[#F58220] cursor-pointer"
                   id="add-resource-modal-btn"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -135,7 +135,7 @@ export default function ResourceCataloguePage() {
           </div>
 
           {toastMsg && (
-            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-semibold shadow-2xs flex items-center justify-between">
+            <div className="p-4 rounded-2xl bg-emerald-50/85 backdrop-blur-md border border-emerald-300 text-emerald-900 text-xs font-semibold shadow-sm flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <svg className="w-5 h-5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
@@ -150,10 +150,10 @@ export default function ResourceCataloguePage() {
           <div className="flex items-center space-x-2 overflow-x-auto pb-1 text-xs">
             <button
               onClick={() => setSelectedType('')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all border cursor-pointer ${
                 selectedType === ''
-                  ? 'bg-[#F58220] text-white border-[#F58220] shadow-xs'
-                  : 'bg-white text-[#111111] border-[#E5E5E5] hover:bg-[#F5F5F5]'
+                  ? 'bg-gradient-to-r from-[#F58220] to-[#FF9A3C] text-white border-transparent shadow-md shadow-orange-500/20'
+                  : 'bg-white/70 backdrop-blur-md text-[#111111] border-white/90 hover:bg-white'
               }`}
             >
               All Categories
@@ -162,10 +162,10 @@ export default function ResourceCataloguePage() {
               <button
                 key={t.id}
                 onClick={() => setSelectedType(String(t.id))}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all border cursor-pointer ${
                   String(selectedType) === String(t.id)
-                    ? 'bg-[#F58220] text-white border-[#F58220] shadow-xs'
-                    : 'bg-white text-[#111111] border-[#E5E5E5] hover:bg-[#F5F5F5]'
+                    ? 'bg-gradient-to-r from-[#F58220] to-[#FF9A3C] text-white border-transparent shadow-md shadow-orange-500/20'
+                    : 'bg-white/70 backdrop-blur-md text-[#111111] border-white/90 hover:bg-white'
                 }`}
               >
                 {t.name}

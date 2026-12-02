@@ -15,7 +15,7 @@ export default function FilterPanel({
   const hasActiveFilters = selectedType || selectedStatus || minCapacity;
 
   return (
-    <div className="bg-white p-4 rounded-xl border border-[#E5E5E5] shadow-2xs space-y-3">
+    <div className="glass-panel p-4 rounded-2xl space-y-3">
       <div className="flex items-center justify-between">
         <h3 className="text-xs font-bold text-[#111111] uppercase tracking-wider flex items-center space-x-1.5">
           <svg className="w-3.5 h-3.5 text-[#F58220]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -41,7 +41,7 @@ export default function FilterPanel({
           <select
             value={selectedType}
             onChange={(e) => onTypeChange(e.target.value)}
-            className="w-full px-2.5 py-1.5 bg-[#F5F5F5] border border-[#E5E5E5] rounded-lg text-xs text-[#111111] focus:outline-none focus:ring-2 focus:ring-[#F58220]"
+            className="w-full px-3 py-2 bg-white/75 backdrop-blur-md border border-white/90 shadow-2xs rounded-xl text-xs text-[#111111] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#F58220]"
             id="filter-type-select"
           >
             <option value="">All Categories</option>
@@ -59,7 +59,7 @@ export default function FilterPanel({
           <select
             value={selectedStatus}
             onChange={(e) => onStatusChange(e.target.value)}
-            className="w-full px-2.5 py-1.5 bg-[#F5F5F5] border border-[#E5E5E5] rounded-lg text-xs text-[#111111] focus:outline-none focus:ring-2 focus:ring-[#F58220]"
+            className="w-full px-3 py-2 bg-white/75 backdrop-blur-md border border-white/90 shadow-2xs rounded-xl text-xs text-[#111111] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#F58220]"
             id="filter-status-select"
           >
             <option value="">All Statuses</option>
@@ -78,7 +78,7 @@ export default function FilterPanel({
             placeholder="e.g. 20"
             value={minCapacity}
             onChange={(e) => onMinCapacityChange(e.target.value)}
-            className="w-full px-2.5 py-1.5 bg-[#F5F5F5] border border-[#E5E5E5] rounded-lg text-xs text-[#111111] focus:outline-none focus:ring-2 focus:ring-[#F58220]"
+            className="w-full px-3 py-2 bg-white/75 backdrop-blur-md border border-white/90 shadow-2xs rounded-xl text-xs text-[#111111] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#F58220]"
             id="filter-capacity-input"
           />
         </div>

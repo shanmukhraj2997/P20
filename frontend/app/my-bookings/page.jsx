@@ -178,21 +178,21 @@ export default function MyBookingsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F5F5] flex flex-col">
+    <div className="min-h-screen flex flex-col">
       <Header />
       <div className="flex flex-1">
         <Sidebar />
 
-        <main className="flex-1 p-8 space-y-6">
+        <main className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
           {/* Top Header Banner */}
-          <div className="bg-white p-6 rounded-2xl border border-[#E5E5E5] shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="glass-panel p-6 rounded-3xl flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div className="flex items-center space-x-2 text-xs text-[#F58220] font-bold uppercase tracking-wider mb-1">
-                <span>Module M3</span>
+                <span>Reservation Ledger</span>
                 <span>•</span>
-                <span>My Reservations</span>
+                <span>My Schedule</span>
               </div>
-              <h2 className="text-2xl font-bold text-[#111111]">Campus Bookings & Reservations</h2>
+              <h2 className="text-2xl font-extrabold text-[#111111] tracking-tight">Campus Bookings & Reservations</h2>
               <p className="text-xs text-[#6B6B6B] mt-1">
                 View active resource reservations, review schedule status, or cancel booked slots.
               </p>
@@ -200,7 +200,7 @@ export default function MyBookingsPage() {
 
             <Link
               href="/resources"
-              className="px-4 py-2.5 bg-[#F58220] hover:bg-[#D96A0B] text-white text-xs font-bold rounded-xl shadow-md transition-all shrink-0 text-center focus:ring-2 focus:ring-[#F58220]"
+              className="px-5 py-2.5 bg-gradient-to-r from-[#FF7B3D] via-[#F58220] to-[#FFA048] hover:opacity-95 text-white text-xs font-bold rounded-2xl shadow-lg shadow-orange-500/25 transition-all shrink-0 text-center focus:ring-2 focus:ring-[#F58220]"
             >
               + New Resource Booking
             </Link>
@@ -216,7 +216,7 @@ export default function MyBookingsPage() {
           )}
 
           {/* Navigation Tabs & Filter Bar */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-[#E5E5E5]">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 glass-panel p-4 rounded-2xl">
             {/* View Switcher Tabs (My Bookings vs Staff Management) */}
             <div className="flex flex-wrap items-center gap-2 border-b md:border-b-0 border-[#E5E5E5] pb-2 md:pb-0">
               <button
@@ -346,8 +346,8 @@ export default function MyBookingsPage() {
                 return (
                   <div
                     key={b.id}
-                    className={`bg-white rounded-2xl border p-6 shadow-2xs transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-                      isCancelled ? 'border-[#E5E5E5] opacity-75 bg-[#F5F5F5]/50' : 'border-[#E5E5E5] hover:border-[#F58220]'
+                    className={`glass-panel rounded-3xl p-6 transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+                      isCancelled ? 'opacity-70' : 'hover:border-[#F58220]/60 hover:shadow-xl hover:shadow-orange-500/10'
                     }`}
                   >
                     <div className="space-y-2">

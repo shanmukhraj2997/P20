@@ -192,12 +192,12 @@ export default function MaintenancePage() {
 
   if (!isStaff) {
     return (
-      <div className="min-h-screen bg-[#F5F5F5] flex flex-col font-sans">
+      <div className="min-h-screen flex flex-col font-sans">
         <Header />
         <div className="flex flex-1">
           <Sidebar />
           <main className="flex-1 p-6 md:p-10 flex items-center justify-center">
-            <div className="bg-white p-8 rounded-2xl border border-[#E5E5E5] text-center max-w-md shadow-xs">
+            <div className="glass-panel p-8 rounded-3xl text-center max-w-md">
               <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-4 font-bold text-xl border border-rose-200">
                 ✕
               </div>
@@ -213,18 +213,18 @@ export default function MaintenancePage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F5F5] flex flex-col font-sans">
+    <div className="min-h-screen flex flex-col font-sans">
       <Header />
       <div className="flex flex-1">
         <Sidebar />
 
-        <main className="flex-1 p-6 md:p-10 max-w-7xl mx-auto w-full space-y-6">
+        <main className="flex-1 p-6 md:p-8 max-w-7xl mx-auto w-full space-y-6">
           {/* Header Banner */}
-          <div className="bg-[#111111] border border-[#222222] rounded-3xl p-6 md:p-8 text-white shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="glass-dark rounded-3xl p-6 md:p-8 text-white flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-2">
-              <div className="inline-flex items-center space-x-2 bg-[#F58220]/20 text-[#F58220] px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider border border-[#F58220]/30">
+              <div className="inline-flex items-center space-x-2 bg-[#F58220]/20 text-[#FF9A3C] px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider border border-[#F58220]/30">
                 <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                <span>Module M7 • Maintenance & Downtime</span>
+                <span>Infrastructure Servicing & Blackouts</span>
               </div>
               <h1 className="text-2xl md:text-3xl font-black tracking-tight text-white">
                 Maintenance & Resource Downtime
@@ -260,7 +260,7 @@ export default function MaintenancePage() {
           )}
 
           {/* Filters Bar */}
-          <div className="bg-white rounded-2xl border border-[#E5E5E5] p-4 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+          <div className="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center space-x-2">
                 <span className="text-xs font-semibold text-[#6B6B6B]">Kind:</span>
@@ -322,10 +322,10 @@ export default function MaintenancePage() {
                 return (
                   <div
                     key={w.id}
-                    className={`bg-white rounded-2xl border p-5 shadow-2xs transition-all flex flex-col justify-between space-y-4 ${
+                    className={`glass-panel rounded-3xl p-5 transition-all flex flex-col justify-between space-y-4 ${
                       timingStatus === 'active'
-                        ? 'border-amber-400 bg-amber-50/20'
-                        : 'border-[#E5E5E5] hover:border-[#F58220]'
+                        ? 'border-amber-400/80 ring-1 ring-amber-300/60'
+                        : 'hover:border-[#F58220]/60 hover:shadow-xl'
                     }`}
                   >
                     <div className="space-y-3">

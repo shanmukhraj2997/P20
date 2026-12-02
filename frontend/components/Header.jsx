@@ -84,7 +84,7 @@ export default function Header() {
 
   return (
     <>
-      <header className="h-16 border-b border-[#222222] bg-[#111111] sticky top-0 z-30 px-4 sm:px-6 flex items-center justify-between shadow-xs text-white">
+      <header className="h-16 border-b border-white/15 bg-[#121214]/88 backdrop-blur-2xl sticky top-0 z-30 px-4 sm:px-6 flex items-center justify-between shadow-lg shadow-black/10 text-white">
         <div className="flex items-center space-x-3">
           {/* Mobile hamburger toggle */}
           {user && (
@@ -143,8 +143,8 @@ export default function Header() {
               {notifOpen && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setNotifOpen(false)} />
-                  <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white shadow-2xl border border-[#E5E5E5] z-50 overflow-hidden divide-y divide-[#E5E5E5] text-[#111111]">
-                    <div className="px-4 py-3 bg-[#F5F5F5] flex items-center justify-between border-b border-[#E5E5E5]">
+                  <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white/90 backdrop-blur-2xl shadow-2xl border border-white/95 z-50 overflow-hidden divide-y divide-black/5 text-[#111111]">
+                    <div className="px-4 py-3 bg-white/60 flex items-center justify-between border-b border-black/5">
                       <div className="flex items-center space-x-2">
                         <span className="text-xs font-bold text-[#111111] uppercase tracking-wider">Notifications</span>
                         {unreadCount > 0 && (

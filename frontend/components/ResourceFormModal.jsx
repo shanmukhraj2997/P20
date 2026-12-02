@@ -87,10 +87,10 @@ export default function ResourceFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#111111]/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl border border-[#E5E5E5] shadow-2xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 bg-[#111111]/60 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-white/90 backdrop-blur-2xl rounded-3xl border border-white/95 shadow-2xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-[#E5E5E5] flex items-center justify-between bg-[#F5F5F5]">
+        <div className="px-6 py-4 border-b border-black/5 flex items-center justify-between bg-white/60">
           <div>
             <div className="text-[10px] font-bold uppercase tracking-wider text-[#F58220]">
               Campus Facilities & Equipment

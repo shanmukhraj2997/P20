@@ -153,13 +153,13 @@ export default function ApprovalsPage() {
   const pendingCount = bookings.filter((b) => b.status === 'pending').length;
 
   return (
-    <div className="min-h-screen bg-[#F5F5F5] flex flex-col">
+    <div className="min-h-screen flex flex-col">
       <Header />
       <div className="flex flex-1">
         <Sidebar />
-        <main className="flex-1 p-6 md:p-8 overflow-y-auto">
+        <main className="flex-1 p-6 md:p-8 overflow-y-auto max-w-7xl mx-auto w-full">
           {/* Header Title & Subtitle */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div className="glass-panel rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <div>
               <div className="flex items-center space-x-3">
                 <h1 className="text-xl md:text-2xl font-bold tracking-tight text-[#111111]">
@@ -240,10 +240,10 @@ export default function ApprovalsPage() {
                 return (
                   <div
                     key={booking.id}
-                    className={`bg-white rounded-2xl p-5 border shadow-2xs transition-all ${
+                    className={`glass-panel rounded-3xl p-5 transition-all ${
                       isPending
-                        ? 'border-[#E5E5E5] hover:border-[#F58220]'
-                        : 'border-[#E5E5E5]'
+                        ? 'hover:border-[#F58220]/60 hover:shadow-xl hover:shadow-orange-500/10'
+                        : ''
                     }`}
                   >
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -342,8 +342,8 @@ export default function ApprovalsPage() {
 
           {/* Modal for Rejecting Booking with Mandatory Note */}
           {rejectingBooking && (
-            <div className="fixed inset-0 z-50 bg-[#111111]/70 backdrop-blur-xs flex items-center justify-center p-4">
-              <div className="bg-white rounded-2xl border border-[#E5E5E5] shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div className="fixed inset-0 z-50 bg-[#111111]/60 backdrop-blur-md flex items-center justify-center p-4">
+              <div className="bg-white/90 backdrop-blur-2xl rounded-3xl border border-white/95 shadow-2xl max-w-md w-full p-6 space-y-4">
                 <div className="flex items-center space-x-3">
                   <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-200">
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

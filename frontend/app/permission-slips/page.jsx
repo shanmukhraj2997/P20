@@ -138,24 +138,24 @@ export default function PermissionSlipsPage() {
   if (authLoading) return <LoadingState />;
 
   return (
-    <div className="min-h-screen bg-[#0A0A0A] text-white">
+    <div className="min-h-screen flex flex-col">
       <Header />
-      <div className="flex">
+      <div className="flex flex-1">
         <Sidebar />
-        <main className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl mx-auto">
+        <main className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
           {/* Header */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-6">
+          <div className="glass-dark rounded-3xl p-6 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-3">
                 <h1 className="text-2xl font-bold text-white tracking-tight">
                   Official University Permission Slips
                 </h1>
-                <span className="text-xs bg-purple-500/20 text-purple-300 border border-purple-500/30 px-2.5 py-0.5 rounded-full font-medium">
+                <span className="text-xs bg-purple-500/25 text-purple-200 border border-purple-400/40 px-2.5 py-0.5 rounded-full font-medium">
                   Verified Allocation
                 </span>
               </div>
-              <p className="text-sm text-white/60 mt-1">
-                Submit official paper permissions, track verification progress, and secure officially priority allocated rooms.
+              <p className="text-xs md:text-sm text-white/70 mt-1">
+                Submit official paper permissions, track verification progress, and secure priority allocated rooms.
               </p>
             </div>
 
@@ -171,7 +171,7 @@ export default function PermissionSlipsPage() {
               )}
               <button
                 onClick={() => setActiveTab(activeTab === 'list' ? 'submit' : 'list')}
-                className="bg-[#F58220] hover:bg-[#D96A0B] text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition shadow"
+                className="bg-gradient-to-r from-[#FF7B3D] via-[#F58220] to-[#FFA048] hover:opacity-95 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition shadow cursor-pointer"
               >
                 {activeTab === 'list' ? '+ Submit Permission Slip' : '← View Submitted Slips'}
               </button>
@@ -181,14 +181,14 @@ export default function PermissionSlipsPage() {
           {/* Feedback Banner */}
           {feedback && (
             <div
-              className={`p-4 rounded-xl border flex items-center justify-between text-sm ${
+              className={`p-4 rounded-2xl border backdrop-blur-md flex items-center justify-between text-xs font-semibold ${
                 feedback.type === 'success'
-                  ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-200'
-                  : 'bg-red-950/30 border-red-500/40 text-red-200'
+                  ? 'bg-emerald-50/90 border-emerald-300 text-emerald-900'
+                  : 'bg-rose-50/90 border-rose-300 text-rose-800'
               }`}
             >
               <span>{feedback.message}</span>
-              <button onClick={() => setFeedback(null)} className="text-xs underline ml-4 hover:opacity-80">
+              <button onClick={() => setFeedback(null)} className="text-xs underline ml-4 hover:opacity-80 cursor-pointer">
                 Dismiss
               </button>
             </div>
@@ -196,10 +196,10 @@ export default function PermissionSlipsPage() {
 
           {activeTab === 'submit' ? (
             /* Submission Form */
-            <div className="bg-[#141414] border border-white/10 rounded-2xl p-6 md:p-8 shadow-xl max-w-4xl mx-auto space-y-6">
-              <div className="border-b border-white/10 pb-4">
-                <h2 className="text-lg font-bold text-white">Submit Official Permission Slip</h2>
-                <p className="text-xs text-white/60 mt-0.5">
+            <div className="glass-panel rounded-3xl p-6 md:p-8 max-w-4xl mx-auto space-y-6">
+              <div className="border-b border-black/5 pb-4">
+                <h2 className="text-lg font-bold text-[#111111]">Submit Official Permission Slip</h2>
+                <p className="text-xs text-[#6B6B6B] mt-0.5">
                   Attach signed university documentation for classroom, laboratory, or hall allocation.
                 </p>
               </div>
@@ -207,7 +207,7 @@ export default function PermissionSlipsPage() {
               <form onSubmit={handleSubmit} className="space-y-5">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-white/80 mb-1.5">
+                    <label className="block text-xs font-semibold text-[#111111] mb-1.5">
                       Official Reference Number *
                     </label>
                     <input
@@ -216,19 +216,19 @@ export default function PermissionSlipsPage() {
                       placeholder="e.g. UNIV/2026/CS/401"
                       value={referenceNumber}
                       onChange={(e) => setReferenceNumber(e.target.value)}
-                      className="w-full bg-[#1C1C1C] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#F58220]"
+                      className="w-full bg-white/75 border border-white/95 rounded-xl px-3.5 py-2.5 text-xs text-[#111111] placeholder-[#94A3B8] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#F58220] shadow-2xs"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-white/80 mb-1.5">
+                    <label className="block text-xs font-semibold text-[#111111] mb-1.5">
                       Target Resource / Facility *
                     </label>
                     <select
                       required
                       value={resourceId}
                       onChange={(e) => setResourceId(e.target.value)}
-                      className="w-full bg-[#1C1C1C] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#F58220]"
+                      className="w-full bg-white/75 border border-white/95 rounded-xl px-3.5 py-2.5 text-xs text-[#111111] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#F58220] shadow-2xs"
                     >
                       <option value="">Select Resource...</option>
                       {resources.map((res) => (
@@ -240,7 +240,7 @@ export default function PermissionSlipsPage() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-white/80 mb-1.5">
+                    <label className="block text-xs font-semibold text-[#111111] mb-1.5">
                       Requesting Department *
                     </label>
                     <input
@@ -249,12 +249,12 @@ export default function PermissionSlipsPage() {
                       placeholder="e.g. Computer Science & Engineering"
                       value={department}
                       onChange={(e) => setDepartment(e.target.value)}
-                      className="w-full bg-[#1C1C1C] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#F58220]"
+                      className="w-full bg-white/75 border border-white/95 rounded-xl px-3.5 py-2.5 text-xs text-[#111111] placeholder-[#94A3B8] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#F58220] shadow-2xs"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-white/80 mb-1.5">
+                    <label className="block text-xs font-semibold text-[#111111] mb-1.5">
                       Permission Issue Date *
                     </label>
                     <input
@@ -262,12 +262,12 @@ export default function PermissionSlipsPage() {
                       required
                       value={issueDate}
                       onChange={(e) => setIssueDate(e.target.value)}
-                      className="w-full bg-[#1C1C1C] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#F58220]"
+                      className="w-full bg-white/75 border border-white/95 rounded-xl px-3.5 py-2.5 text-xs text-[#111111] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#F58220] shadow-2xs"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-white/80 mb-1.5">
+                    <label className="block text-xs font-semibold text-[#111111] mb-1.5">
                       Issuing Authority Name *
                     </label>
                     <input
@@ -276,12 +276,12 @@ export default function PermissionSlipsPage() {
                       placeholder="e.g. Dr. H. S. Sharma"
                       value={issuingAuthorityName}
                       onChange={(e) => setIssuingAuthorityName(e.target.value)}
-                      className="w-full bg-[#1C1C1C] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#F58220]"
+                      className="w-full bg-white/75 border border-white/95 rounded-xl px-3.5 py-2.5 text-xs text-[#111111] placeholder-[#94A3B8] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#F58220] shadow-2xs"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-white/80 mb-1.5">
+                    <label className="block text-xs font-semibold text-[#111111] mb-1.5">
                       Issuing Authority Designation *
                     </label>
                     <input
@@ -290,12 +290,12 @@ export default function PermissionSlipsPage() {
                       placeholder="e.g. Dean of Academic Affairs / Registrar"
                       value={issuingAuthorityDesignation}
                       onChange={(e) => setIssuingAuthorityDesignation(e.target.value)}
-                      className="w-full bg-[#1C1C1C] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#F58220]"
+                      className="w-full bg-white/75 border border-white/95 rounded-xl px-3.5 py-2.5 text-xs text-[#111111] placeholder-[#94A3B8] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#F58220] shadow-2xs"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-white/80 mb-1.5">
+                    <label className="block text-xs font-semibold text-[#111111] mb-1.5">
                       Allocation Start Date & Time *
                     </label>
                     <input
@@ -303,12 +303,12 @@ export default function PermissionSlipsPage() {
                       required
                       value={startDateTime}
                       onChange={(e) => setStartDateTime(e.target.value)}
-                      className="w-full bg-[#1C1C1C] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#F58220]"
+                      className="w-full bg-white/75 border border-white/95 rounded-xl px-3.5 py-2.5 text-xs text-[#111111] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#F58220] shadow-2xs"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-white/80 mb-1.5">
+                    <label className="block text-xs font-semibold text-[#111111] mb-1.5">
                       Allocation End Date & Time *
                     </label>
                     <input
@@ -316,13 +316,13 @@ export default function PermissionSlipsPage() {
                       required
                       value={endDateTime}
                       onChange={(e) => setEndDateTime(e.target.value)}
-                      className="w-full bg-[#1C1C1C] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#F58220]"
+                      className="w-full bg-white/75 border border-white/95 rounded-xl px-3.5 py-2.5 text-xs text-[#111111] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#F58220] shadow-2xs"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-white/80 mb-1.5">
+                  <label className="block text-xs font-semibold text-[#111111] mb-1.5">
                     Official Purpose & Event Description *
                   </label>
                   <textarea
@@ -331,12 +331,12 @@ export default function PermissionSlipsPage() {
                     placeholder="Describe the academic event, guest lecture, examination, or administrative session..."
                     value={purpose}
                     onChange={(e) => setPurpose(e.target.value)}
-                    className="w-full bg-[#1C1C1C] border border-white/10 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-[#F58220]"
+                    className="w-full bg-white/75 border border-white/95 rounded-xl p-3 text-xs text-[#111111] placeholder-[#94A3B8] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#F58220] shadow-2xs"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-white/80 mb-1.5">
+                  <label className="block text-xs font-semibold text-[#111111] mb-1.5">
                     Scanned Permission Slip Document (PDF, JPG, PNG &le; 10MB) *
                   </label>
                   <input
@@ -344,25 +344,25 @@ export default function PermissionSlipsPage() {
                     required
                     accept=".pdf,.jpg,.jpeg,.png"
                     onChange={(e) => setDocumentFile(e.target.files[0] || null)}
-                    className="w-full bg-[#1C1C1C] border border-white/10 rounded-xl p-2.5 text-xs text-white/80 file:mr-4 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#F58220] file:text-white hover:file:bg-[#D96A0B]"
+                    className="w-full bg-white/75 border border-white/95 rounded-xl p-2.5 text-xs text-[#111111] file:mr-4 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#F58220] file:text-white hover:file:bg-[#D96A0B]"
                   />
-                  <p className="text-[11px] text-white/40 mt-1">
+                  <p className="text-[11px] text-[#6B6B6B] mt-1">
                     Upload official certified order slip. Submissions remain unverified until administrative verification.
                   </p>
                 </div>
 
-                <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/10">
+                <div className="flex items-center justify-end gap-3 pt-4 border-t border-black/5">
                   <button
                     type="button"
                     onClick={() => setActiveTab('list')}
-                    className="px-4 py-2 bg-white/5 hover:bg-white/10 text-white text-xs font-medium rounded-xl transition"
+                    className="px-4 py-2 bg-white/70 hover:bg-white text-[#111111] border border-[#111111]/20 text-xs font-semibold rounded-xl transition cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-5 py-2.5 bg-[#F58220] hover:bg-[#D96A0B] disabled:opacity-50 text-white text-xs font-bold rounded-xl transition shadow"
+                    className="px-5 py-2.5 bg-gradient-to-r from-[#FF7B3D] via-[#F58220] to-[#FFA048] hover:opacity-95 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition shadow-md cursor-pointer"
                   >
                     {submitting ? 'Submitting Document...' : 'Submit Permission Slip'}
                   </button>
@@ -373,9 +373,9 @@ export default function PermissionSlipsPage() {
             /* Submissions List */
             <div>
               {loading ? (
-                <div className="p-12 text-center text-white/50 text-xs">Loading permission slips...</div>
+                <div className="glass-panel rounded-3xl p-12 text-center text-[#6B6B6B] text-xs">Loading permission slips...</div>
               ) : error ? (
-                <div className="p-6 bg-red-950/20 border border-red-500/30 rounded-xl text-red-300 text-sm">
+                <div className="p-6 bg-rose-50/90 border border-rose-300 rounded-2xl text-rose-800 text-sm">
                   {error}
                 </div>
               ) : slips.length === 0 ? (
@@ -384,10 +384,10 @@ export default function PermissionSlipsPage() {
                   description="You have not submitted any official university permission slips yet."
                 />
               ) : (
-                <div className="bg-[#141414] border border-white/10 rounded-2xl overflow-hidden shadow-xl">
+                <div className="glass-panel rounded-3xl overflow-hidden">
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs text-white/80">
-                      <thead className="bg-white/5 text-white/60 uppercase font-semibold text-[11px] border-b border-white/10">
+                    <table className="w-full text-left text-xs text-[#4B5563]">
+                      <thead className="bg-white/60 text-[#111111] uppercase font-bold text-[11px] border-b border-black/5">
                         <tr>
                           <th className="px-4 py-3.5">Reference #</th>
                           <th className="px-4 py-3.5">Resource / Facility</th>
@@ -398,52 +398,52 @@ export default function PermissionSlipsPage() {
                           <th className="px-4 py-3.5 text-right">Actions</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-white/5 font-normal">
+                      <tbody className="divide-y divide-black/5 font-normal">
                         {slips.map((slip) => {
                           const getBadgeColor = (st) => {
                             switch (st) {
-                              case 'allocated': return 'bg-emerald-900/40 text-emerald-300 border-emerald-500/30';
-                              case 'verified': return 'bg-purple-900/40 text-purple-300 border-purple-500/30';
-                              case 'under_review': return 'bg-amber-900/40 text-amber-300 border-amber-500/30';
-                              case 'rejected': return 'bg-rose-900/40 text-rose-300 border-rose-500/30';
-                              case 'cancelled': return 'bg-neutral-800 text-neutral-400 border-neutral-700';
-                              default: return 'bg-blue-900/40 text-blue-300 border-blue-500/30';
+                              case 'allocated': return 'bg-emerald-50 text-emerald-800 border-emerald-300';
+                              case 'verified': return 'bg-purple-50 text-purple-800 border-purple-300';
+                              case 'under_review': return 'bg-amber-50 text-amber-800 border-amber-300';
+                              case 'rejected': return 'bg-rose-50 text-rose-800 border-rose-300';
+                              case 'cancelled': return 'bg-neutral-100 text-neutral-600 border-neutral-300';
+                              default: return 'bg-blue-50 text-blue-800 border-blue-300';
                             }
                           };
 
                           return (
-                            <tr key={slip.id} className="hover:bg-white/[0.02] transition">
-                              <td className="px-4 py-3.5 font-mono text-white font-semibold">
+                            <tr key={slip.id} className="hover:bg-white/60 transition">
+                              <td className="px-4 py-3.5 font-mono text-[#111111] font-semibold">
                                 {slip.reference_number}
                               </td>
                               <td className="px-4 py-3.5">
-                                <div className="font-semibold text-white">{slip.resource_name}</div>
-                                <div className="text-[11px] text-white/50">{slip.resource_location}</div>
+                                <div className="font-semibold text-[#111111]">{slip.resource_name}</div>
+                                <div className="text-[11px] text-[#6B6B6B]">{slip.resource_location}</div>
                               </td>
-                              <td className="px-4 py-3.5 text-white/70">
+                              <td className="px-4 py-3.5 text-[#4B5563]">
                                 {slip.department}
                               </td>
                               <td className="px-4 py-3.5">
-                                <div className="text-white">
+                                <div className="text-[#111111] font-medium">
                                   {new Date(slip.start_datetime).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
                                 </div>
-                                <div className="text-[11px] text-white/50">
+                                <div className="text-[11px] text-[#6B6B6B]">
                                   {new Date(slip.start_datetime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} – {new Date(slip.end_datetime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                 </div>
                               </td>
                               <td className="px-4 py-3.5">
-                                <div className="text-white font-medium">{slip.issuing_authority_name}</div>
-                                <div className="text-[11px] text-white/50">{slip.issuing_authority_designation}</div>
+                                <div className="text-[#111111] font-medium">{slip.issuing_authority_name}</div>
+                                <div className="text-[11px] text-[#6B6B6B]">{slip.issuing_authority_designation}</div>
                               </td>
                               <td className="px-4 py-3.5">
-                                <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold ${getBadgeColor(slip.verification_status)}`}>
+                                <span className={`text-[10px] px-2.5 py-0.5 rounded-full border font-semibold ${getBadgeColor(slip.verification_status)}`}>
                                   {slip.status_display}
                                 </span>
                               </td>
                               <td className="px-4 py-3.5 text-right space-x-2">
                                 <button
                                   onClick={() => setSelectedSlip(slip)}
-                                  className="text-xs bg-white/10 hover:bg-white/20 text-white font-medium px-3 py-1.5 rounded-lg transition"
+                                  className="text-xs bg-white/80 hover:bg-white text-[#111111] border border-black/10 font-semibold px-3 py-1.5 rounded-xl transition cursor-pointer"
                                 >
                                   Details & Audit
                                 </button>
@@ -452,7 +452,7 @@ export default function PermissionSlipsPage() {
                                     href={slip.document_url}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="text-xs text-[#F58220] hover:underline"
+                                    className="text-xs font-semibold text-[#F58220] hover:underline"
                                   >
                                     View Slip
                                   </a>
@@ -471,20 +471,21 @@ export default function PermissionSlipsPage() {
 
           {/* Details & Audit Trail Modal */}
           {selectedSlip && (
-            <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-              <div className="bg-[#141414] border border-white/10 rounded-2xl max-w-2xl w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto shadow-2xl">
-                <div className="flex items-center justify-between border-b border-white/10 pb-4">
+            <div className="fixed inset-0 z-50 bg-[#111111]/60 backdrop-blur-md flex items-center justify-center p-4">
+              <div className="bg-white/92 backdrop-blur-2xl border border-white/95 rounded-3xl max-w-2xl w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto shadow-2xl">
+                <div className="flex items-center justify-between border-b border-black/5 pb-4">
                   <div>
                     <span className="text-[10px] font-mono uppercase text-[#F58220] tracking-wider font-semibold">
                       Permission Slip Details
                     </span>
-                    <h3 className="text-lg font-bold text-white mt-0.5">
+                    <h3 className="text-lg font-bold text-[#111111] mt-0.5">
                       {selectedSlip.reference_number}
                     </h3>
                   </div>
                   <button
                     onClick={() => setSelectedSlip(null)}
-                    className="text-white/50 hover:text-white text-lg font-mono"
+                    aria-label="Close modal"
+                    className="text-[#6B6B6B] hover:text-[#111111] text-lg font-mono cursor-pointer"
                   >
                     ✕
                   </button>
@@ -492,50 +493,50 @@ export default function PermissionSlipsPage() {
 
                 <div className="grid grid-cols-2 gap-4 text-xs">
                   <div>
-                    <span className="text-white/50 block">Resource:</span>
-                    <span className="font-semibold text-white">{selectedSlip.resource_name}</span>
+                    <span className="text-[#6B6B6B] block">Resource:</span>
+                    <span className="font-semibold text-[#111111]">{selectedSlip.resource_name}</span>
                   </div>
                   <div>
-                    <span className="text-white/50 block">Department:</span>
-                    <span className="text-white">{selectedSlip.department}</span>
+                    <span className="text-[#6B6B6B] block">Department:</span>
+                    <span className="text-[#111111]">{selectedSlip.department}</span>
                   </div>
                   <div>
-                    <span className="text-white/50 block">Schedule:</span>
-                    <span className="text-white font-mono">
+                    <span className="text-[#6B6B6B] block">Schedule:</span>
+                    <span className="text-[#111111] font-mono">
                       {new Date(selectedSlip.start_datetime).toLocaleString()} – {new Date(selectedSlip.end_datetime).toLocaleTimeString()}
                     </span>
                   </div>
                   <div>
-                    <span className="text-white/50 block">Issuing Authority:</span>
-                    <span className="text-white">
+                    <span className="text-[#6B6B6B] block">Issuing Authority:</span>
+                    <span className="text-[#111111]">
                       {selectedSlip.issuing_authority_name} ({selectedSlip.issuing_authority_designation})
                     </span>
                   </div>
                   <div>
-                    <span className="text-white/50 block">Verification Status:</span>
-                    <span className="font-semibold text-purple-400 capitalize">{selectedSlip.status_display}</span>
+                    <span className="text-[#6B6B6B] block">Verification Status:</span>
+                    <span className="font-semibold text-purple-700 capitalize">{selectedSlip.status_display}</span>
                   </div>
                   <div>
-                    <span className="text-white/50 block">Verified By:</span>
-                    <span className="text-white">{selectedSlip.verified_by_name || 'Pending Review'}</span>
+                    <span className="text-[#6B6B6B] block">Verified By:</span>
+                    <span className="text-[#111111]">{selectedSlip.verified_by_name || 'Pending Review'}</span>
                   </div>
                 </div>
 
-                <div className="text-xs bg-[#1C1C1C] p-3 rounded-xl border border-white/10">
-                  <span className="text-white/50 block mb-1">Official Purpose:</span>
-                  <p className="text-white/90 italic">{selectedSlip.purpose}</p>
+                <div className="text-xs glass-panel-soft p-3.5 rounded-2xl">
+                  <span className="text-[#6B6B6B] block mb-1">Official Purpose:</span>
+                  <p className="text-[#111111] italic">{selectedSlip.purpose}</p>
                 </div>
 
                 {selectedSlip.conflict_override_reason && (
-                  <div className="text-xs bg-purple-950/30 p-3 rounded-xl border border-purple-500/30">
-                    <span className="text-purple-300 font-bold block mb-1">Displacement Justification:</span>
-                    <p className="text-purple-200">{selectedSlip.conflict_override_reason}</p>
+                  <div className="text-xs bg-purple-50 p-3.5 rounded-2xl border border-purple-200">
+                    <span className="text-purple-800 font-bold block mb-1">Displacement Justification:</span>
+                    <p className="text-purple-900">{selectedSlip.conflict_override_reason}</p>
                   </div>
                 )}
 
                 {/* Audit Trail Timeline */}
-                <div className="space-y-3 pt-2 border-t border-white/10">
-                  <h4 className="text-xs font-bold uppercase text-white/70 tracking-wider">
+                <div className="space-y-3 pt-2 border-t border-black/5">
+                  <h4 className="text-xs font-bold uppercase text-[#6B6B6B] tracking-wider">
                     Immutable Audit Trail
                   </h4>
                   {selectedSlip.audit_logs && selectedSlip.audit_logs.length > 0 ? (
@@ -543,25 +544,25 @@ export default function PermissionSlipsPage() {
                       {selectedSlip.audit_logs.map((log) => (
                         <div
                           key={log.id}
-                          className="text-[11px] bg-white/5 p-2.5 rounded-lg border border-white/5 flex items-start justify-between"
+                          className="text-[11px] glass-panel-soft p-2.5 rounded-xl flex items-start justify-between"
                         >
                           <div>
                             <span className="font-semibold text-[#F58220] uppercase">{log.action}</span>
-                            <span className="text-white/50 ml-2">by {log.performed_by_name}</span>
-                            {log.notes && <div className="text-white/80 mt-1">{log.notes}</div>}
+                            <span className="text-[#6B6B6B] ml-2">by {log.performed_by_name}</span>
+                            {log.notes && <div className="text-[#111111] mt-1">{log.notes}</div>}
                           </div>
-                          <span className="text-white/40 font-mono shrink-0 ml-4">
+                          <span className="text-[#6B6B6B] font-mono shrink-0 ml-4">
                             {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </span>
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <div className="text-white/40 text-xs italic">No audit records available.</div>
+                    <div className="text-[#6B6B6B] text-xs italic">No audit records available.</div>
                   )}
                 </div>
 
-                <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/10">
+                <div className="flex items-center justify-end gap-3 pt-4 border-t border-black/5">
                   {selectedSlip.document_url && (
                     <a
                       href={selectedSlip.document_url}
@@ -574,7 +575,7 @@ export default function PermissionSlipsPage() {
                   )}
                   <button
                     onClick={() => setSelectedSlip(null)}
-                    className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-xl transition"
+                    className="px-4 py-2 bg-white hover:bg-[#F5F5F5] text-[#111111] border border-black/15 text-xs font-semibold rounded-xl transition cursor-pointer"
                   >
                     Close
                   </button>

@@ -190,19 +190,17 @@ export default function ConsumablesPage() {
   const totalUnits = consumables.reduce((acc, c) => acc + (c.stock || 0), 0);
 
   return (
-    <div className="min-h-screen bg-[#F5F5F5] flex flex-col">
+    <div className="min-h-screen flex flex-col">
       <Header />
       <div className="flex flex-1">
         <Sidebar />
 
         <main className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
           {/* Top Banner */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-[#111111] p-6 rounded-2xl text-white shadow-sm border border-[#222222]">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 glass-dark p-6 rounded-3xl text-white">
             <div>
-              <div className="flex items-center space-x-2 text-[#F58220] text-xs font-semibold uppercase tracking-wider mb-1">
+              <div className="flex items-center space-x-2 text-[#FF9A3C] text-xs font-semibold uppercase tracking-wider mb-1">
                 <span>Inventory & Lab Supplies</span>
-                <span>•</span>
-                <span>Module M8</span>
               </div>
               <h1 className="text-2xl font-bold">Consumables & Equipment Stock</h1>
               <p className="text-neutral-300 text-xs mt-1 max-w-xl">
@@ -235,7 +233,7 @@ export default function ConsumablesPage() {
 
           {/* Metrics Overview Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-white p-5 rounded-2xl border border-[#E5E5E5] shadow-2xs flex items-center justify-between">
+            <div className="glass-panel p-5 rounded-2xl flex items-center justify-between">
               <div>
                 <p className="text-xs text-[#6B6B6B] font-medium">Catalogued Items</p>
                 <p className="text-2xl font-black text-[#111111] mt-1">{totalItems}</p>
@@ -246,18 +244,18 @@ export default function ConsumablesPage() {
               </div>
             </div>
 
-            <div className={`bg-white p-5 rounded-2xl border shadow-2xs flex items-center justify-between ${lowStockCount > 0 ? 'border-amber-300 bg-amber-50/20' : 'border-[#E5E5E5]'}`}>
+            <div className={`glass-panel p-5 rounded-2xl flex items-center justify-between ${lowStockCount > 0 ? 'border-amber-300/80 ring-1 ring-amber-200/70' : ''}`}>
               <div>
                 <p className="text-xs text-[#6B6B6B] font-medium">Low Stock Alerts</p>
                 <p className={`text-2xl font-black mt-1 ${lowStockCount > 0 ? 'text-amber-700' : 'text-[#111111]'}`}>{lowStockCount}</p>
                 <p className="text-[11px] text-[#6B6B6B] mt-0.5">At or below reorder level</p>
               </div>
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg font-bold ${lowStockCount > 0 ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-[#F5F5F5] text-[#6B6B6B]'}`}>
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg font-bold ${lowStockCount > 0 ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-white/70 text-[#6B6B6B]'}`}>
                 ⚠️
               </div>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border border-[#E5E5E5] shadow-2xs flex items-center justify-between">
+            <div className="glass-panel p-5 rounded-2xl flex items-center justify-between">
               <div>
                 <p className="text-xs text-[#6B6B6B] font-medium">Total Quantity In Stock</p>
                 <p className="text-2xl font-black text-[#111111] mt-1">{totalUnits}</p>
@@ -270,7 +268,7 @@ export default function ConsumablesPage() {
           </div>
 
           {/* Search & Filter Toolbar */}
-          <div className="bg-white p-4 rounded-2xl border border-[#E5E5E5] shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="glass-panel p-4 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex-1 relative">
               <input
                 type="text"
@@ -325,10 +323,10 @@ export default function ConsumablesPage() {
               onAction={canManage ? openCreateModal : undefined}
             />
           ) : (
-            <div className="bg-white rounded-2xl border border-[#E5E5E5] shadow-2xs overflow-hidden">
+            <div className="glass-panel rounded-3xl overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs text-[#6B6B6B]">
-                  <thead className="bg-[#F5F5F5] text-[#111111] uppercase tracking-wider text-[10px] font-bold border-b border-[#E5E5E5]">
+                  <thead className="bg-white/60 text-[#111111] uppercase tracking-wider text-[10px] font-bold border-b border-black/5">
                     <tr>
                       <th className="py-3 px-4">Item Name</th>
                       <th className="py-3 px-4">Associated Resource</th>

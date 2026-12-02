@@ -168,17 +168,17 @@ export default function AvailabilityBookingPage({ params }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F5F5] flex flex-col">
+    <div className="min-h-screen flex flex-col">
       <Header />
       <div className="flex flex-1">
         <Sidebar />
 
-        <main className="flex-1 p-8 space-y-6">
+        <main className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
           {/* Back Navigation Bar */}
           <div className="flex items-center justify-between">
             <Link
               href={`/resources/${id}`}
-              className="inline-flex items-center space-x-2 text-xs font-semibold text-[#111111] hover:text-[#F58220] bg-white px-3.5 py-2 rounded-xl border border-[#E5E5E5] hover:border-[#F58220] shadow-2xs transition-all"
+              className="inline-flex items-center space-x-2 text-xs font-semibold text-[#111111] hover:text-[#F58220] glass-panel px-4 py-2 rounded-full hover:border-[#F58220]/50 transition-all"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -186,22 +186,22 @@ export default function AvailabilityBookingPage({ params }) {
               <span>Back to Resource Details</span>
             </Link>
 
-            <span className="text-xs text-[#6B6B6B] font-mono">Module M2/M3 • Conflict-Safe Booking Engine</span>
+            <span className="text-xs text-[#6B6B6B] font-mono glass-panel-soft px-3 py-1 rounded-full">Conflict-Safe Scheduling</span>
           </div>
 
           {resource && (
-            <div className="bg-white p-6 rounded-2xl border border-[#E5E5E5] shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="glass-panel p-6 rounded-3xl flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
                 <div className="flex items-center space-x-2 text-xs text-[#F58220] font-bold uppercase tracking-wider mb-1">
                   <span>{resource.resource_type_name}</span>
                   <span>•</span>
                   <StatusBadge status={resource.status} display={resource.status_display} />
                 </div>
-                <h2 className="text-2xl font-bold text-[#111111]">{resource.name}</h2>
+                <h2 className="text-2xl font-extrabold text-[#111111] tracking-tight">{resource.name}</h2>
                 <p className="text-xs text-[#6B6B6B] mt-1">Location: {resource.location} | Capacity: {resource.capacity} Seats</p>
               </div>
 
-              <div className="bg-[#F5F5F5] p-3 rounded-xl border border-[#E5E5E5] text-xs">
+              <div className="glass-panel-soft p-3.5 rounded-2xl text-xs">
                 <div className="font-bold text-[#111111]">Database Overlap Protection</div>
                 <div className="text-[11px] text-emerald-800 font-mono font-semibold">PostgreSQL btree_gist Range Enforcement</div>
               </div>
@@ -236,8 +236,8 @@ export default function AvailabilityBookingPage({ params }) {
           {/* Grid Layout: FullCalendar (left) + Booking Form Panel (right) */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* FullCalendar Schedule View */}
-            <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-[#E5E5E5] shadow-2xs">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 mb-3 border-b border-[#E5E5E5] gap-2">
+            <div className="lg:col-span-2 glass-panel p-6 rounded-3xl">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 mb-3 border-b border-black/5 gap-2">
                 <div>
                   <h3 className="text-sm font-bold text-[#111111] uppercase tracking-wider">
                     Resource Availability Calendar
@@ -246,7 +246,7 @@ export default function AvailabilityBookingPage({ params }) {
                 </div>
 
                 {/* Calendar Color Legend */}
-                <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-[#111111] bg-[#F5F5F5] px-3 py-1.5 rounded-xl border border-[#E5E5E5]">
+                <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-[#111111] glass-panel-soft px-3 py-1.5 rounded-full">
                   <div className="flex items-center space-x-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-[#7c3aed] inline-block shadow-2xs"></span>
                     <span className="font-semibold text-purple-700">Official Allocation</span>
@@ -305,8 +305,8 @@ export default function AvailabilityBookingPage({ params }) {
             </div>
 
             {/* Booking Form Panel */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E5E5E5] shadow-2xs space-y-4">
-              <div className="border-b border-[#E5E5E5] pb-3">
+            <div className="glass-panel p-6 rounded-3xl space-y-4">
+              <div className="border-b border-black/5 pb-3">
                 <h3 className="text-sm font-bold text-[#111111]">Book Resource</h3>
                 <p className="text-xs text-[#6B6B6B]">Submit time slot for PostgreSQL conflict verification</p>
               </div>

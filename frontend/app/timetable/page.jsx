@@ -113,14 +113,14 @@ MEC105,1,Friday,10:00,12:00,2026-08-01,2026-12-15`;
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F5F5] flex flex-col">
+    <div className="min-h-screen flex flex-col">
       <Header />
       <div className="flex flex-1">
         <Sidebar />
 
-        <main className="flex-1 p-8 space-y-6 max-w-7xl mx-auto w-full">
+        <main className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
           {/* Top Banner */}
-          <div className="bg-[#111111] text-white rounded-2xl p-6 shadow-sm border border-[#222222] flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="glass-dark text-white rounded-3xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div className="flex items-center space-x-2 text-xs font-bold uppercase tracking-wider text-[#F58220] bg-[#1c1c1c] px-2.5 py-1 rounded-md border border-[#333333] w-fit mb-2">
                 <span>Timetable Schedule Engine</span>
@@ -146,7 +146,7 @@ MEC105,1,Friday,10:00,12:00,2026-08-01,2026-12-15`;
           </div>
 
           {!isAdminOrFacilityMgr ? (
-            <div className="bg-white rounded-2xl border border-[#E5E5E5] p-8 text-center space-y-3">
+            <div className="glass-panel rounded-3xl p-8 text-center space-y-3">
               <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-700 flex items-center justify-center mx-auto text-xl font-bold border border-amber-200">
                 !
               </div>
@@ -158,7 +158,7 @@ MEC105,1,Friday,10:00,12:00,2026-08-01,2026-12-15`;
           ) : (
             <>
               {/* CSV Upload / Input Card */}
-              <div className="bg-white rounded-2xl border border-[#E5E5E5] p-6 shadow-2xs space-y-4">
+              <div className="glass-panel rounded-3xl p-6 space-y-4">
                 <div className="flex items-center justify-between border-b border-[#E5E5E5] pb-3">
                   <div>
                     <h3 className="text-sm font-bold text-[#111111]">Import Semester Timetable CSV</h3>
@@ -328,7 +328,7 @@ MEC105,1,Friday,10:00,12:00,2026-08-01,2026-12-15`;
               </div>
 
               {/* Existing Timetable Schedules List */}
-              <div className="bg-white rounded-2xl border border-[#E5E5E5] p-6 shadow-2xs space-y-4">
+              <div className="glass-panel rounded-3xl p-6 space-y-4">
                 <div className="flex items-center justify-between border-b border-[#E5E5E5] pb-3">
                   <div>
                     <h3 className="text-sm font-bold text-[#111111]">Configured Timetable Schedules</h3>

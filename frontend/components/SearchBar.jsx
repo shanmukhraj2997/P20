@@ -16,7 +16,7 @@ export default function SearchBar({ value, onChange, onClear, placeholder = 'Sea
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full pl-10 pr-9 py-2.5 bg-white border border-[#E5E5E5] rounded-xl text-xs text-[#111111] placeholder-[#6B6B6B] focus:outline-none focus:ring-2 focus:ring-[#F58220] focus:border-[#F58220] shadow-2xs transition-all"
+        className="w-full pl-10 pr-9 py-3 bg-white/75 backdrop-blur-xl border border-white/90 rounded-2xl text-xs text-[#111111] placeholder-[#6B6B6B] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#F58220] focus:border-[#F58220] shadow-sm transition-all"
         id="search-resources-input"
       />
 

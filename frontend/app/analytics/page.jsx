@@ -5,6 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import Header from '@/components/Header';
 import Sidebar from '@/components/Sidebar';
+import ParallaxTilt from '@/components/ParallaxTilt';
 import { api } from '@/lib/api';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -135,18 +136,18 @@ export default function AnalyticsDashboardPage() {
   const isUnauthorized = user && !['custodian', 'dept_head', 'facility_mgr', 'admin'].includes(user.role);
 
   return (
-    <div className="min-h-screen bg-[#F5F5F5] flex flex-col">
+    <div className="min-h-screen flex flex-col">
       <Header />
       <div className="flex flex-1">
         <Sidebar />
 
-        <main className="flex-1 p-8 space-y-6">
+        <main className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
           {/* Header Bar */}
-          <div className="bg-white rounded-2xl p-6 border border-[#E5E5E5] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="glass-panel rounded-3xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div className="flex items-center space-x-3 mb-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#D96A0B] bg-[#FFF3E6] px-2.5 py-1 rounded-md border border-[#F58220]/30">
-                  Module M9 • Intelligence
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#D96A0B] bg-[#FFF3E6]/90 px-2.5 py-1 rounded-full border border-[#F58220]/30">
+                  Campus Utilization Insights
                 </span>
                 <span className="text-xs text-[#6B6B6B]">
                   Scope: {user?.role_display || user?.role} (
@@ -196,7 +197,7 @@ export default function AnalyticsDashboardPage() {
 
           {/* Filter Bar */}
           {!isUnauthorized && (
-            <div className="bg-white rounded-xl p-4 border border-[#E5E5E5] shadow-xs flex flex-wrap items-center gap-4 text-xs">
+            <div className="glass-panel rounded-2xl p-4 flex flex-wrap items-center gap-4 text-xs">
               <div className="flex items-center space-x-2">
                 <label className="font-semibold text-[#111111]">From:</label>
                 <input
@@ -286,25 +287,32 @@ export default function AnalyticsDashboardPage() {
             <div className="space-y-6">
               {/* KPI Summary Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
-                <div className="bg-white rounded-xl p-4 border border-[#E5E5E5] shadow-xs">
+                <ParallaxTilt intensity={2.5}>
+                <div className="glass-panel rounded-2xl p-4 h-full">
                   <div className="text-[11px] font-semibold text-[#6B6B6B] uppercase tracking-wider">Total Bookings</div>
                   <div className="text-2xl font-bold text-[#111111] mt-2">{data.summary.total_bookings}</div>
                   <div className="text-[10px] text-[#6B6B6B] mt-1">Across scoped resources</div>
                 </div>
+                </ParallaxTilt>
 
-                <div className="bg-white rounded-xl p-4 border border-[#E5E5E5] shadow-xs">
+                <ParallaxTilt intensity={2.5}>
+                <div className="glass-panel rounded-2xl p-4 h-full">
                   <div className="text-[11px] font-semibold text-[#6B6B6B] uppercase tracking-wider">Booked Hours</div>
                   <div className="text-2xl font-bold text-[#F58220] mt-2">{data.summary.total_booked_hours} hrs</div>
                   <div className="text-[10px] text-[#6B6B6B] mt-1">Total active reservation duration</div>
                 </div>
+                </ParallaxTilt>
 
-                <div className="bg-white rounded-xl p-4 border border-[#E5E5E5] shadow-xs">
+                <ParallaxTilt intensity={2.5}>
+                <div className="glass-panel rounded-2xl p-4 h-full">
                   <div className="text-[11px] font-semibold text-[#6B6B6B] uppercase tracking-wider">Avg Utilization</div>
                   <div className="text-2xl font-bold text-emerald-700 mt-2">{data.summary?.overall_utilization_rate ?? 0}%</div>
                   <div className="text-[10px] text-[#6B6B6B] mt-1">Of available operating capacity</div>
                 </div>
+                </ParallaxTilt>
 
-                <div className="bg-white rounded-xl p-4 border border-[#E5E5E5] shadow-xs">
+                <ParallaxTilt intensity={2.5}>
+                <div className="glass-panel rounded-2xl p-4 h-full">
                   <div className="text-[11px] font-semibold text-[#6B6B6B] uppercase tracking-wider">Cancellation Rate</div>
                   <div className="text-2xl font-bold text-amber-700 mt-2">
                     {data.cancellation_no_show_stats?.cancellation_rate ?? data.summary?.cancellation_rate ?? 0}%
@@ -313,8 +321,10 @@ export default function AnalyticsDashboardPage() {
                     {data.cancellation_no_show_stats?.cancelled ?? 0} cancelled bookings
                   </div>
                 </div>
+                </ParallaxTilt>
 
-                <div className="bg-white rounded-xl p-4 border border-[#E5E5E5] shadow-xs">
+                <ParallaxTilt intensity={2.5}>
+                <div className="glass-panel rounded-2xl p-4 h-full">
                   <div className="text-[11px] font-semibold text-[#6B6B6B] uppercase tracking-wider">No-Show Rate</div>
                   <div className="text-2xl font-bold text-rose-700 mt-2">
                     {data.cancellation_no_show_stats?.no_show_rate ?? data.summary?.no_show_rate ?? 0}%
@@ -323,12 +333,13 @@ export default function AnalyticsDashboardPage() {
                     {data.cancellation_no_show_stats?.no_show ?? 0} auto-released slots
                   </div>
                 </div>
+                </ParallaxTilt>
               </div>
 
               {/* Chart Row 1: Resource Utilization & Category Breakdown */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Resource Utilization Bar Chart (2 cols) */}
-                <div className="lg:col-span-2 bg-white rounded-2xl p-6 border border-[#E5E5E5] shadow-xs">
+                <div className="lg:col-span-2 glass-panel rounded-3xl p-6">
                   <div className="flex items-center justify-between mb-4">
                     <div>
                       <h2 className="text-base font-bold text-[#111111]">Resource Operating Utilization (%)</h2>
@@ -366,7 +377,7 @@ export default function AnalyticsDashboardPage() {
                 </div>
 
                 {/* Bookings by Resource Category Pie Chart (1 col) */}
-                <div className="bg-white rounded-2xl p-6 border border-[#E5E5E5] shadow-xs flex flex-col">
+                <div className="glass-panel rounded-3xl p-6 flex flex-col">
                   <div>
                     <h2 className="text-base font-bold text-[#111111]">Bookings by Category</h2>
                     <p className="text-xs text-[#6B6B6B] mt-0.5">Share of reservations by resource type</p>
@@ -406,7 +417,7 @@ export default function AnalyticsDashboardPage() {
               {/* Chart Row 2: Peak Hours & Weekday Demand */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Peak Hours Area Chart */}
-                <div className="bg-white rounded-2xl p-6 border border-[#E5E5E5] shadow-xs">
+                <div className="glass-panel rounded-3xl p-6">
                   <div className="flex items-center justify-between mb-4">
                     <div>
                       <h2 className="text-base font-bold text-[#111111]">Hourly Demand Distribution</h2>
@@ -434,7 +445,7 @@ export default function AnalyticsDashboardPage() {
                 </div>
 
                 {/* Peak Weekdays Bar Chart */}
-                <div className="bg-white rounded-2xl p-6 border border-[#E5E5E5] shadow-xs">
+                <div className="glass-panel rounded-3xl p-6">
                   <div className="flex items-center justify-between mb-4">
                     <div>
                       <h2 className="text-base font-bold text-[#111111]">Day-of-Week Distribution</h2>
@@ -457,7 +468,7 @@ export default function AnalyticsDashboardPage() {
               </div>
 
               {/* Top Users Leaderboard */}
-              <div className="bg-white rounded-2xl p-6 border border-[#E5E5E5] shadow-xs">
+              <div className="glass-panel rounded-3xl p-6">
                 <div className="flex items-center justify-between mb-4">
                   <div>
                     <h2 className="text-base font-bold text-[#111111]">Top Users Leaderboard</h2>

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
+import ParallaxTilt from '@/components/ParallaxTilt';
 
 export default function LoginPage() {
   const { user, loading, login, register, error, setError } = useAuth();
@@ -108,15 +109,10 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-white via-[#FFF5EC] to-[#FFD8B3] flex items-center justify-center p-4 sm:p-6 lg:p-8 font-sans relative overflow-hidden">
-      {/* Ambient Glassmorphic Glow Orbs */}
-      <div className="absolute -top-32 -left-32 w-96 h-96 bg-gradient-to-br from-[#FFA048]/35 to-[#F58220]/20 rounded-full blur-3xl pointer-events-none animate-pulse" />
-      <div className="absolute -bottom-36 -right-36 w-[34rem] h-[34rem] bg-gradient-to-tl from-[#F58220]/30 via-[#FF8C37]/20 to-transparent rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute top-1/4 right-1/4 w-80 h-80 bg-orange-300/25 rounded-full blur-2xl pointer-events-none" />
-      <div className="absolute bottom-1/4 left-1/3 w-64 h-64 bg-amber-200/30 rounded-full blur-2xl pointer-events-none" />
-
-      {/* Central Glassmorphism Card */}
-      <div className="w-full max-w-4xl bg-white/65 backdrop-blur-2xl rounded-3xl md:rounded-[36px] shadow-[0_25px_60px_-15px_rgba(245,130,32,0.18)] border border-white/90 overflow-hidden flex flex-col md:flex-row relative z-10 min-h-[540px]">
+    <div className="min-h-screen flex items-center justify-center p-4 sm:p-6 lg:p-8 font-sans relative overflow-hidden">
+      {/* Central Glassmorphism Card with subtle 3D parallax tilt */}
+      <ParallaxTilt intensity={1.8} className="w-full max-w-4xl relative z-10">
+      <div className="w-full bg-white/70 backdrop-blur-2xl rounded-3xl md:rounded-[36px] shadow-[0_25px_60px_-15px_rgba(245,130,32,0.22)] border border-white/95 overflow-hidden flex flex-col md:flex-row relative min-h-[540px]">
         
         {/* Left Side: Frosted Curved Orange Hero Column */}
         <div className="relative md:w-5/12 bg-gradient-to-b from-[#FFA74D]/95 via-[#FF8C37]/90 to-[#F57C1F]/95 backdrop-blur-xl text-white p-8 md:p-10 flex flex-col justify-between overflow-hidden z-10 border-r border-white/20">
@@ -456,6 +452,7 @@ export default function LoginPage() {
           </div>
         </div>
       </div>
+      </ParallaxTilt>
     </div>
   );
 }
