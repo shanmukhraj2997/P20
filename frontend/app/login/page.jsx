@@ -124,7 +124,7 @@ export default function LoginPage() {
 
       {/* Floating Crystal-Clear Plain Glass Login Window (0% opacity, 0 blur) */}
       <ParallaxTilt intensity={1.8} className="w-full max-w-4xl relative z-10">
-        <div className="w-full bg-transparent rounded-3xl md:rounded-[36px] border border-white/55 ring-1 ring-inset ring-white/25 shadow-[0_24px_80px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col md:flex-row relative min-h-[540px]">
+        <div className="w-full bg-white/15 backdrop-blur-md rounded-3xl md:rounded-[36px] border border-white/55 ring-1 ring-inset ring-white/25 shadow-[0_24px_80px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col md:flex-row relative min-h-[540px]">
           {/* Left Side: Transparent Plain Glass Welcome Column with Clean Orange Text */}
           <div className="relative md:w-5/12 bg-transparent text-[#F58220] p-8 md:p-10 flex flex-col justify-between overflow-hidden z-10 border-b md:border-b-0 md:border-r border-white/30">
             {/* Top Brand Logo */}
