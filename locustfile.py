@@ -1,122 +1,179 @@
+
 """
-Locust Performance and Load Testing Suite for P20 Platform.
+P20 Campus Platform - Locust Performance Test
 
-Evaluates platform under 500 concurrent users:
-1. User Authentication (login via /api/accounts/login/)
-2. Resource Catalogue browsing (/api/resources/)
-3. Resource Availability inspection (/api/resources/<id>/availability/)
-4. Highly contested booking attempts on a single shared time slot (/api/bookings/)
+Workflows:
+1. Authenticate each virtual user.
+2. Browse the resource catalogue.
+3. Check resource availability.
+4. Attempt bookings for the same shared time slot.
 
-Verification Target:
-- Validates that under extreme concurrency, the PostgreSQL GiST exclusion constraint
-  ("prevent_overlapping_booking_slots") allows exactly 1 booking per slot and cleanly
-  returns HTTP 409 Conflict for all overlapping requests without deadlock or 500 errors.
-
-Run Command (Headless, 500 Users):
-    locust -f locustfile.py --headless -u 500 -r 50 --run-time 30s --host http://127.0.0.1:8000
+HTTP 201 = booking created.
+HTTP 409 = booking conflict (expected during contention testing).
 """
 
 import os
 import random
-from locust import HttpUser, task, between
+from urllib.parse import urlencode
 
-SHARED_RESOURCE_ID = 1
-SHARED_START = "2027-02-01T10:00:00Z"
-SHARED_END = "2027-02-01T12:00:00Z"
-DEFAULT_TOKEN = "2e240733d6b770ba9ab18d87d0a75e6d68cb0dbc"
+from locust import HttpUser, task, between
+from locust.exception import StopUser
+
+
+# --------------------------------------------------
+# Configuration
+# --------------------------------------------------
+
+RESOURCE_ID = int(os.getenv("P20_RESOURCE_ID", "1"))
+
+USERNAME = os.getenv("P20_USERNAME")
+PASSWORD = os.getenv("P20_PASSWORD")
+
+# This is an already-booked slot in your deployed database.
+# It is useful for the first test because we expect conflicts.
+# For a true simultaneous-booking race test, configure a
+# verified FREE time slot using the environment variables.
+BOOKING_START = os.getenv(
+    "P20_TEST_START",
+    "2027-02-01T10:00:00Z"
+)
+BOOKING_END = os.getenv(
+    "P20_TEST_END",
+    "2027-02-01T12:00:00Z"
+)
 
 
 class P20CampusUser(HttpUser):
-    wait_time = between(0.1, 0.4)
+
+    wait_time = between(0.5, 1.5)
 
     def on_start(self):
-        """Initialize session headers with default auth token or dynamic login."""
-        self.headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Token {DEFAULT_TOKEN}",
-        }
-        self.client.headers.update(self.headers)
+        """Log in once when each virtual user starts."""
 
-    @task(1)
-    def login_flow(self):
-        """Workflow 1: User Login & Token Authentication."""
+        if not USERNAME or not PASSWORD:
+            raise StopUser(
+                "Set P20_USERNAME and P20_PASSWORD before starting Locust."
+            )
+
         with self.client.post(
             "/api/accounts/login/",
-            json={"username": "demo_student", "password": "DemoPass123!"},
-            headers={"Content-Type": "application/json"},
-            name="/api/accounts/login/ [Auth]",
-            catch_response=True,
-        ) as resp:
-            if resp.status_code == 200:
-                token = resp.json().get("token")
-                if token:
-                    self.headers["Authorization"] = f"Token {token}"
-                    self.client.headers.update(self.headers)
-                resp.success()
-            else:
-                resp.failure(f"Login returned status {resp.status_code}")
+            json={
+                "username": USERNAME,
+                "password": PASSWORD
+            },
+            name="/api/accounts/login/ [Login]",
+            catch_response=True
+        ) as response:
+
+            if response.status_code != 200:
+                response.failure(
+                    f"Login failed: HTTP {response.status_code} "
+                    f"- {response.text[:200]}"
+                )
+                raise StopUser()
+
+            try:
+                token = response.json().get("token")
+            except Exception:
+                token = None
+
+            if not token:
+                response.failure("Login response did not contain a token.")
+                raise StopUser()
+
+            self.client.headers.update({
+                "Authorization": f"Token {token}"
+            })
+
+            response.success()
 
     @task(3)
     def browse_catalogue(self):
-        """Workflow 2: Browse Resource Catalogue with filters."""
+        """Browse the campus resource catalogue."""
+
         params = random.choice([
-            "",
-            "?status=available",
-            "?resource_type=1",
-            "?search=lab",
-            "?min_capacity=10",
+            {},
+            {"status": "available"},
+            {"resource_type": 1},
+            {"search": "lab"},
+            {"min_capacity": 10}
         ])
+
+        query_string = urlencode(params)
+        path = "/api/resources/"
+
+        if query_string:
+            path += f"?{query_string}"
+
         with self.client.get(
-            f"/api/resources/{params}",
+            path,
             name="/api/resources/ [Catalogue]",
-            catch_response=True,
-        ) as resp:
-            if resp.status_code == 200:
-                resp.success()
+            catch_response=True
+        ) as response:
+
+            if response.status_code == 200:
+                response.success()
             else:
-                resp.failure(f"Catalogue query failed: {resp.status_code}")
+                response.failure(
+                    f"Catalogue failed: HTTP {response.status_code} "
+                    f"- {response.text[:200]}"
+                )
 
     @task(2)
     def check_availability(self):
-        """Workflow 3: Inspect Resource Availability Calendar."""
-        query = f"/api/resources/{SHARED_RESOURCE_ID}/availability/?start=2027-02-01T00:00:00Z&end=2027-02-08T00:00:00Z"
+        """Check availability for the selected resource."""
+
+        params = {
+            "start": BOOKING_START,
+            "end": BOOKING_END
+        }
+
+        path = (
+            f"/api/resources/{RESOURCE_ID}/availability/"
+            f"?{urlencode(params)}"
+        )
+
         with self.client.get(
-            query,
+            path,
             name="/api/resources/[id]/availability/ [Calendar]",
-            catch_response=True,
-        ) as resp:
-            if resp.status_code == 200:
-                resp.success()
+            catch_response=True
+        ) as response:
+
+            if response.status_code == 200:
+                response.success()
             else:
-                resp.failure(f"Availability check failed: {resp.status_code}")
+                response.failure(
+                    f"Availability failed: HTTP {response.status_code} "
+                    f"- {response.text[:200]}"
+                )
 
     @task(5)
-    def attempt_contested_shared_slot_booking(self):
-        """
-        Workflow 4: Contested Shared Slot Booking Attempt.
-        Simultaneous requests targeting the exact same resource and time slot.
-        - HTTP 201: Slot secured by the winning transaction.
-        - HTTP 409: Expected GiST exclusion constraint violation safely mapped to conflict response.
-        - Any 5xx or unexpected code: Failure.
-        """
-        booking_payload = {
-            "resource": SHARED_RESOURCE_ID,
-            "start_time": SHARED_START,
-            "end_time": SHARED_END,
-            "purpose": f"Locust Concurrency Test Slot (PID {os.getpid()})",
+    def attempt_booking(self):
+        """Attempt to book the shared resource and time slot."""
+
+        payload = {
+            "resource": RESOURCE_ID,
+            "start_time": BOOKING_START,
+            "end_time": BOOKING_END,
+            "purpose": "Locust P20 Performance Test"
         }
 
         with self.client.post(
             "/api/bookings/",
-            json=booking_payload,
+            json=payload,
             name="/api/bookings/ [Shared Slot Contention]",
-            catch_response=True,
-        ) as resp:
-            if resp.status_code == 201:
-                # The single winner of the atomic transaction
-                resp.success()
-            elif resp.status_code == 409:
-                # Expected GiST exclusion constraint violation safely handled
-                resp.success()
+            catch_response=True
+        ) as response:
+
+            if response.status_code == 201:
+                response.success()
+
+            elif response.status_code == 409:
+                # Expected when another booking occupies the slot.
+                response.success()
+
             else:
-                resp.failure(f"Unexpected response code: {resp.status_code} - {resp.text[:100]}")
+                response.failure(
+                    f"Booking returned HTTP {response.status_code}: "
+                    f"{response.text[:200]}"
+                )
