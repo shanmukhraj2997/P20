@@ -64,7 +64,17 @@ class RoleListView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request, *args, **kwargs):
-        roles = [{"code": code, "label": label} for code, label in User.ROLE_CHOICES]
+        public_codes = {code for code, _ in User.PUBLIC_REGISTRATION_ROLES}
+        public_only = request.query_params.get('public') in ['true', '1']
+        source_roles = User.PUBLIC_REGISTRATION_ROLES if public_only else User.ROLE_CHOICES
+        roles = [
+            {
+                "code": code,
+                "label": label,
+                "self_registrable": code in public_codes,
+            }
+            for code, label in source_roles
+        ]
         return Response(roles, status=status.HTTP_200_OK)
 
 class DashboardStatsView(APIView):

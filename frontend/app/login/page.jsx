@@ -5,26 +5,25 @@ import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import ParallaxTilt from '@/components/ParallaxTilt';
+import {
+  validateLoginForm,
+  validateRegistrationForm,
+} from '@/lib/authValidation';
 
 export default function LoginPage() {
   const { user, loading, login, register, error, setError } = useAuth();
   const router = useRouter();
 
-  React.useEffect(() => {
-    if (!loading && user) {
-      router.push('/dashboard');
-    }
-  }, [user, loading, router]);
-
   // View modes: 'login' | 'register' | 'forgot' | 'reset'
   const [viewMode, setViewMode] = useState('login');
 
   // Form fields
+  const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [registerConfirmPassword, setRegisterConfirmPassword] = useState('');
   const [email, setEmail] = useState('');
   const [department, setDepartment] = useState('Computer Science');
-  const [selectedRole, setSelectedRole] = useState('');
   const [keepLoggedIn, setKeepLoggedIn] = useState(true);
 
   // Forgot / Reset password fields
@@ -36,22 +35,13 @@ export default function LoginPage() {
   const [successMessage, setSuccessMessage] = useState(null);
 
   const [submitting, setSubmitting] = useState(false);
+  const [registrationSuccessRedirecting, setRegistrationSuccessRedirecting] = useState(false);
 
-  const roles = [
-    { code: 'student', label: 'Student' },
-    { code: 'faculty', label: 'Faculty / Staff' },
-    { code: 'custodian', label: 'Resource Custodian' },
-    { code: 'dept_head', label: 'Department Head' },
-    { code: 'facility_mgr', label: 'Facility Manager' },
-    { code: 'admin', label: 'Administrator' },
-  ];
-
-  const handleRoleSelect = (roleCode) => {
-    setSelectedRole(roleCode);
-    if (!roleCode) return;
-    setUsername(roleCode);
-    setPassword('DemoPass123!');
-  };
+  React.useEffect(() => {
+    if (!loading && user && !successMessage && !registrationSuccessRedirecting) {
+      router.push('/dashboard');
+    }
+  }, [user, loading, successMessage, registrationSuccessRedirecting, router]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -61,24 +51,36 @@ export default function LoginPage() {
 
     try {
       if (viewMode === 'register') {
-        await register({ username, password, email, department });
-        router.push('/dashboard');
-      } else if (viewMode === 'login') {
-        try {
-          await login(username, password);
-          router.push('/dashboard');
-        } catch (loginErr) {
-          if (!username.startsWith('demo_')) {
-            try {
-              await login(`demo_${username}`, password);
-              router.push('/dashboard');
-              return;
-            } catch (fallbackErr) {
-              // Ignore fallback error
-            }
-          }
-          throw loginErr;
+        const validation = validateRegistrationForm({
+          fullName,
+          username,
+          email,
+          role: 'student',
+          department,
+          password,
+          confirmPassword: registerConfirmPassword,
+        });
+        if (!validation.valid) {
+          setError(validation.error);
+          setSubmitting(false);
+          return;
         }
+        setRegistrationSuccessRedirecting(true);
+        const registeredUser = await register(validation.payload);
+        const assignedLabel = registeredUser?.role_display || 'Student';
+        setSuccessMessage(`Registration successful! Account created as ${assignedLabel}. Redirecting...`);
+        setTimeout(() => {
+          router.push('/dashboard');
+        }, 900);
+      } else if (viewMode === 'login') {
+        const validation = validateLoginForm({ username, password });
+        if (!validation.valid) {
+          setError(validation.error);
+          setSubmitting(false);
+          return;
+        }
+        await login(validation.payload.username, validation.payload.password);
+        router.push('/dashboard');
       } else if (viewMode === 'forgot') {
         const res = await api.forgotPassword({ email_or_username: resetIdentifier });
         setResetTargetUsername(res.username || resetIdentifier);
@@ -102,6 +104,7 @@ export default function LoginPage() {
         setViewMode('login');
       }
     } catch (err) {
+      setRegistrationSuccessRedirecting(false);
       setError(err.message || 'Operation failed. Please check your inputs.');
     } finally {
       setSubmitting(false);
@@ -190,11 +193,30 @@ export default function LoginPage() {
             )}
 
             {/* Main Action Form */}
-            <form className="space-y-3.5" onSubmit={handleSubmit}>
+            <form className="space-y-3" onSubmit={handleSubmit}>
 
-              {/* LOGIN & REGISTER: Username Input */}
+              {/* REGISTER: Full Name Input */}
+              {viewMode === 'register' && (
+                <div className="relative flex items-center rounded-full bg-transparent border border-white/55 px-4 py-2.5 focus-within:border-[#F58220] focus-within:ring-2 focus-within:ring-[#F58220]/40 transition-all">
+                  <svg className="w-4 h-4 text-white shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                  <input
+                    type="text"
+                    required
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Full Name"
+                    className="w-full bg-transparent text-sm text-white placeholder-white/85 font-medium focus:outline-none ml-3"
+                    id="fullname-input"
+                  />
+                </div>
+              )}
+
+              {/* LOGIN & REGISTER: Username or Email Input */}
               {(viewMode === 'login' || viewMode === 'register') && (
-                <div className="relative flex items-center rounded-full bg-transparent border border-white/55 px-4 py-3 focus-within:border-[#F58220] focus-within:ring-2 focus-within:ring-[#F58220]/40 transition-all">
+                <div className="relative flex items-center rounded-full bg-transparent border border-white/55 px-4 py-2.5 focus-within:border-[#F58220] focus-within:ring-2 focus-within:ring-[#F58220]/40 transition-all">
                   <svg className="w-4 h-4 text-white shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                   </svg>
@@ -204,7 +226,7 @@ export default function LoginPage() {
                     autoComplete="username"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="Username / Student ID"
+                    placeholder={viewMode === 'login' ? 'Username or Email' : 'Username / Campus ID'}
                     className="w-full bg-transparent text-sm text-white placeholder-white/85 font-medium focus:outline-none ml-3"
                     id="username-input"
                   />
@@ -213,13 +235,14 @@ export default function LoginPage() {
 
               {/* REGISTER: Email Address Input */}
               {viewMode === 'register' && (
-                <div className="relative flex items-center rounded-full bg-transparent border border-white/55 px-4 py-3 focus-within:border-[#F58220] focus-within:ring-2 focus-within:ring-[#F58220]/40 transition-all">
+                <div className="relative flex items-center rounded-full bg-transparent border border-white/55 px-4 py-2.5 focus-within:border-[#F58220] focus-within:ring-2 focus-within:ring-[#F58220]/40 transition-all">
                   <svg className="w-4 h-4 text-white shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                   </svg>
                   <input
                     type="email"
                     required
+                    autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="E-mail Address"
@@ -229,9 +252,17 @@ export default function LoginPage() {
                 </div>
               )}
 
+              {/* REGISTER: Student-only Account Notice (No privileged role selection) */}
+              {viewMode === 'register' && (
+                <div className="rounded-full bg-white/10 border border-white/40 px-4 py-2 text-xs text-white/95 flex items-center justify-between">
+                  <span className="font-semibold text-[#FFA048]">Account Role: Student</span>
+                  <span className="text-[11px] text-white/80">Staff &amp; Admin assigned by Admin</span>
+                </div>
+              )}
+
               {/* REGISTER: Department */}
               {viewMode === 'register' && (
-                <div className="relative flex items-center rounded-full bg-transparent border border-white/55 px-4 py-3 focus-within:border-[#F58220] focus-within:ring-2 focus-within:ring-[#F58220]/40 transition-all">
+                <div className="relative flex items-center rounded-full bg-transparent border border-white/55 px-4 py-2.5 focus-within:border-[#F58220] focus-within:ring-2 focus-within:ring-[#F58220]/40 transition-all">
                   <svg className="w-4 h-4 text-white shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                   </svg>
@@ -248,7 +279,7 @@ export default function LoginPage() {
 
               {/* LOGIN & REGISTER: Password Input */}
               {(viewMode === 'login' || viewMode === 'register') && (
-                <div className="relative flex items-center rounded-full bg-transparent border border-white/55 px-4 py-3 focus-within:border-[#F58220] focus-within:ring-2 focus-within:ring-[#F58220]/40 transition-all">
+                <div className="relative flex items-center rounded-full bg-transparent border border-white/55 px-4 py-2.5 focus-within:border-[#F58220] focus-within:ring-2 focus-within:ring-[#F58220]/40 transition-all">
                   <svg className="w-4 h-4 text-white shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                   </svg>
@@ -258,37 +289,29 @@ export default function LoginPage() {
                     autoComplete={viewMode === 'register' ? 'new-password' : 'current-password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Your Password"
+                    placeholder={viewMode === 'register' ? 'Password (min 6 chars)' : 'Your Password'}
                     className="w-full bg-transparent text-sm text-white placeholder-white/85 font-medium focus:outline-none ml-3"
                     id="password-input"
                   />
                 </div>
               )}
 
-              {/* LOGIN: Clean Role Dropdown Selection */}
-              {viewMode === 'login' && (
-                <div className="relative flex items-center rounded-full bg-transparent border border-white/55 px-4 py-3 focus-within:border-[#F58220] focus-within:ring-2 focus-within:ring-[#F58220]/40 transition-all">
+              {/* REGISTER: Confirm Password Input */}
+              {viewMode === 'register' && (
+                <div className="relative flex items-center rounded-full bg-transparent border border-white/55 px-4 py-2.5 focus-within:border-[#F58220] focus-within:ring-2 focus-within:ring-[#F58220]/40 transition-all">
                   <svg className="w-4 h-4 text-white shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                   </svg>
-                  <select
-                    id="role-select"
-                    value={selectedRole}
-                    onChange={(e) => handleRoleSelect(e.target.value)}
-                    className="w-full bg-transparent text-sm text-white focus:outline-none ml-3 cursor-pointer appearance-none font-medium"
-                  >
-                    <option value="" className="text-[#111111] bg-white">Select Role...</option>
-                    {roles.map((r) => (
-                      <option key={r.code} value={r.code} className="text-[#111111] bg-white">
-                        {r.label}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="pointer-events-none absolute right-4 text-white">
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </div>
+                  <input
+                    type="password"
+                    required
+                    autoComplete="new-password"
+                    value={registerConfirmPassword}
+                    onChange={(e) => setRegisterConfirmPassword(e.target.value)}
+                    placeholder="Confirm Password"
+                    className="w-full bg-transparent text-sm text-white placeholder-white/85 font-medium focus:outline-none ml-3"
+                    id="register-confirm-password-input"
+                  />
                 </div>
               )}
 

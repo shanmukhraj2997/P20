@@ -36,34 +36,109 @@ class AuthenticationAPITests(TestCase):
         self.me_url = reverse('auth-me')
         self.roles_url = reverse('auth-roles')
 
-    def test_user_registration(self):
-        payload = {
+    def test_public_student_registration_succeeds_with_or_without_role(self):
+        # 1. Public registration omitting role -> backend automatically assigns Student
+        payload_omitted = {
+            "full_name": "Aarav Sharma",
             "username": "new_student",
             "password": "Password123!",
+            "confirm_password": "Password123!",
             "email": "student@campus.edu",
             "department": "Computer Science"
         }
-        response = self.client.post(self.register_url, payload, format='json')
+        response = self.client.post(self.register_url, payload_omitted, format='json')
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertIn("token", response.data)
         self.assertEqual(response.data["user"]["username"], "new_student")
-        self.assertEqual(response.data["user"]["role"], "student")
+        self.assertEqual(response.data["user"]["first_name"], "Aarav")
+        self.assertEqual(response.data["user"]["last_name"], "Sharma")
+        self.assertEqual(response.data["user"]["role"], User.ROLE_STUDENT)
 
-    def test_registration_cannot_set_role(self):
-        # Even if a malicious client sends role='admin' or 'faculty', registration forces role='student'
-        payload = {
-            "username": "sneaky_admin_attempt",
+        created = User.objects.get(username="new_student")
+        self.assertEqual(created.role, User.ROLE_STUDENT)
+        self.assertFalse(created.is_staff)
+        self.assertFalse(created.is_superuser)
+
+        # 2. Explicit student role -> succeeds as Student
+        payload_explicit = {
+            **payload_omitted,
+            "username": "explicit_student",
+            "email": "explicit@campus.edu",
+            "role": "student",
+        }
+        resp_explicit = self.client.post(self.register_url, payload_explicit, format='json')
+        self.assertEqual(resp_explicit.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(resp_explicit.data["user"]["role"], User.ROLE_STUDENT)
+
+    def test_public_registration_rejects_teacher_and_all_privileged_roles(self):
+        restricted_roles = [
+            'faculty', 'teacher', 'admin', 'administrator',
+            'dept_head', 'facility_mgr', 'custodian', 'staff', 'invalid_custom_role'
+        ]
+        for forbidden_role in restricted_roles:
+            uname = f"blocked_{forbidden_role}"
+            payload = {
+                "username": uname,
+                "password": "Password123!",
+                "confirm_password": "Password123!",
+                "email": f"{uname}@campus.edu",
+                "role": forbidden_role,
+                "department": "IT",
+            }
+            response = self.client.post(self.register_url, payload, format='json')
+            self.assertEqual(
+                response.status_code,
+                status.HTTP_400_BAD_REQUEST,
+                msg=f"Role '{forbidden_role}' should have been rejected on public registration",
+            )
+            self.assertFalse(User.objects.filter(username=uname).exists())
+
+    def test_public_superuser_and_staff_flag_registration_rejected(self):
+        # Superuser role string rejected
+        res_su_role = self.client.post(self.register_url, {
+            "username": "su_role_attempt",
             "password": "Password123!",
-            "email": "sneaky@campus.edu",
-            "role": "admin",
-            "department": "IT"
+            "confirm_password": "Password123!",
+            "email": "su1@campus.edu",
+            "role": "superuser",
+        }, format='json')
+        self.assertEqual(res_su_role.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(User.objects.filter(username="su_role_attempt").exists())
+
+        # is_superuser=True rejected even when role='student'
+        res_su_flag = self.client.post(self.register_url, {
+            "username": "su_flag_attempt",
+            "password": "Password123!",
+            "confirm_password": "Password123!",
+            "email": "su2@campus.edu",
+            "role": "student",
+            "is_superuser": True,
+        }, format='json')
+        self.assertEqual(res_su_flag.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(User.objects.filter(username="su_flag_attempt").exists())
+
+        # is_staff=True rejected even when role='student'
+        res_staff_flag = self.client.post(self.register_url, {
+            "username": "staff_flag_attempt",
+            "password": "Password123!",
+            "confirm_password": "Password123!",
+            "email": "su3@campus.edu",
+            "role": "student",
+            "is_staff": True,
+        }, format='json')
+        self.assertEqual(res_staff_flag.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(User.objects.filter(username="staff_flag_attempt").exists())
+
+    def test_registration_password_mismatch_rejected(self):
+        payload = {
+            "username": "mismatch_user",
+            "password": "Password123!",
+            "confirm_password": "DifferentPassword!",
+            "email": "mismatch@campus.edu",
         }
         response = self.client.post(self.register_url, payload, format='json')
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(response.data["user"]["role"], "student")
-
-        user = User.objects.get(username="sneaky_admin_attempt")
-        self.assertEqual(user.role, User.ROLE_STUDENT)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(User.objects.filter(username="mismatch_user").exists())
 
     def test_admin_can_update_user_role(self):
         admin = User.objects.create_user(username="admin_user", password="Password123!", role=User.ROLE_ADMIN)
@@ -72,10 +147,38 @@ class AuthenticationAPITests(TestCase):
 
         url = reverse('user-role-update', kwargs={'pk': target.id})
         self.client.credentials(HTTP_AUTHORIZATION='Token ' + admin_token.key)
-        response = self.client.patch(url, {"role": "faculty"}, format='json')
+
+        response = self.client.patch(url, {"role": User.ROLE_FACULTY}, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         target.refresh_from_db()
         self.assertEqual(target.role, User.ROLE_FACULTY)
+
+        resp_head = self.client.patch(url, {"role": User.ROLE_DEPT_HEAD}, format='json')
+        self.assertEqual(resp_head.status_code, status.HTTP_200_OK)
+        target.refresh_from_db()
+        self.assertEqual(target.role, User.ROLE_DEPT_HEAD)
+
+    def test_student_cannot_access_teacher_or_admin_apis(self):
+        student = User.objects.create_user(username="perm_student", password="Password123!", role=User.ROLE_STUDENT)
+        student_token = Token.objects.create(user=student)
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + student_token.key)
+
+        self.assertEqual(
+            self.client.patch(reverse('user-role-update', kwargs={'pk': student.id}), {"role": "admin"}, format='json').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.get(reverse('config-analytics-dashboard')).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.get(reverse('booking-manage-list')).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.post(reverse('resource-list'), {"name": "Blocked Lab"}, format='json').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
 
     def test_non_admin_cannot_update_user_role(self):
         student = User.objects.create_user(username="regular_student", password="Password123!", role=User.ROLE_STUDENT)
@@ -83,30 +186,86 @@ class AuthenticationAPITests(TestCase):
         target = User.objects.create_user(username="another_user", password="Password123!", role=User.ROLE_STUDENT)
 
         url = reverse('user-role-update', kwargs={'pk': target.id})
+        self_url = reverse('user-role-update', kwargs={'pk': student.id})
 
         # Anonymous request rejected with 401
         self.client.credentials()
         res_anon = self.client.patch(url, {"role": "admin"}, format='json')
         self.assertEqual(res_anon.status_code, status.HTTP_401_UNAUTHORIZED)
 
-        # Student request rejected with 403
+        # Student modifying another user's role rejected with 403
         self.client.credentials(HTTP_AUTHORIZATION='Token ' + student_token.key)
         res_forbidden = self.client.patch(url, {"role": "admin"}, format='json')
         self.assertEqual(res_forbidden.status_code, status.HTTP_403_FORBIDDEN)
         target.refresh_from_db()
         self.assertEqual(target.role, User.ROLE_STUDENT)
 
-    def test_user_login(self):
-        user = User.objects.create_user(
-            username="login_user",
+        # Ordinary student cannot self-elevate own role
+        res_self_escalate = self.client.patch(self_url, {"role": "admin"}, format='json')
+        self.assertEqual(res_self_escalate.status_code, status.HTTP_403_FORBIDDEN)
+        student.refresh_from_db()
+        self.assertEqual(student.role, User.ROLE_STUDENT)
+
+    def test_user_login_without_role_param_and_email_login(self):
+        student = User.objects.create_user(
+            username="login_student",
+            email="login_student@campus.edu",
             password="Password123!",
-            role="faculty"
+            role=User.ROLE_STUDENT
         )
-        payload = {"username": "login_user", "password": "Password123!"}
-        response = self.client.post(self.login_url, payload, format='json')
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertIn("token", response.data)
-        self.assertEqual(response.data["user"]["role"], "faculty")
+        faculty = User.objects.create_user(
+            username="login_faculty",
+            email="login_faculty@campus.edu",
+            password="Password123!",
+            role=User.ROLE_FACULTY
+        )
+        admin = User.objects.create_user(
+            username="login_admin",
+            email="login_admin@campus.edu",
+            password="Password123!",
+            role=User.ROLE_ADMIN
+        )
+
+        # Login via username without role
+        res_stu = self.client.post(self.login_url, {"username": "login_student", "password": "Password123!"}, format='json')
+        self.assertEqual(res_stu.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_stu.data["user"]["role"], User.ROLE_STUDENT)
+
+        # Login via email without role
+        res_fac = self.client.post(self.login_url, {"username": "login_faculty@campus.edu", "password": "Password123!"}, format='json')
+        self.assertEqual(res_fac.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_fac.data["user"]["role"], User.ROLE_FACULTY)
+
+        # Admin login returns actual admin role from DB
+        res_adm = self.client.post(self.login_url, {"username": "login_admin", "password": "Password123!"}, format='json')
+        self.assertEqual(res_adm.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_adm.data["user"]["role"], User.ROLE_ADMIN)
+
+        # Invalid credentials rejected
+        res_bad = self.client.post(self.login_url, {"username": "login_student", "password": "WrongPassword!"}, format='json')
+        self.assertEqual(res_bad.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_login_ignores_spoofed_role_parameter_and_enforces_db_role(self):
+        student = User.objects.create_user(
+            username="spoof_student",
+            password="Password123!",
+            role=User.ROLE_STUDENT
+        )
+        res = self.client.post(
+            self.login_url,
+            {"username": "spoof_student", "password": "Password123!", "role": "admin"},
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["user"]["role"], User.ROLE_STUDENT)
+
+        # Token issued must still lack admin privileges
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + res.data["token"])
+        escalate_url = reverse('user-role-update', kwargs={'pk': student.id})
+        res_escalate = self.client.patch(escalate_url, {"role": "admin"}, format='json')
+        self.assertEqual(res_escalate.status_code, status.HTTP_403_FORBIDDEN)
+        student.refresh_from_db()
+        self.assertEqual(student.role, User.ROLE_STUDENT)
 
     def test_protected_me_endpoint(self):
         user = User.objects.create_user(
@@ -144,6 +303,11 @@ class AuthenticationAPITests(TestCase):
         response = self.client.get(self.roles_url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 6)
+
+        public_resp = self.client.get(f"{self.roles_url}?public=true")
+        self.assertEqual(public_resp.status_code, status.HTTP_200_OK)
+        public_codes = [item["code"] for item in public_resp.data]
+        self.assertEqual(public_codes, [User.ROLE_STUDENT])
 
     def test_dashboard_stats_endpoint(self):
         user = User.objects.create_user(username="stats_user", password="Password123!", role="student")

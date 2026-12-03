@@ -67,6 +67,7 @@ export async function apiBlobRequest(endpoint) {
 export const api = {
   health: () => apiRequest('/health/'),
   roles: () => apiRequest('/accounts/roles/'),
+  publicRoles: () => apiRequest('/accounts/roles/?public=true'),
   login: (credentials) => apiRequest('/accounts/login/', { method: 'POST', body: JSON.stringify(credentials) }),
   register: (userData) => apiRequest('/accounts/register/', { method: 'POST', body: JSON.stringify(userData) }),
   forgotPassword: (data) => apiRequest('/accounts/forgot-password/', { method: 'POST', body: JSON.stringify(data) }),

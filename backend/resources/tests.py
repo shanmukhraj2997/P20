@@ -256,3 +256,67 @@ class ResourceAPITests(TestCase):
         resp_mgr = self.client.post(url, payload, format='json')
         self.assertEqual(resp_mgr.status_code, status.HTTP_201_CREATED)
 
+
+class ResourceAdminFeaturesFormTests(TestCase):
+    def setUp(self):
+        self.res_type = ResourceType.objects.create(name="Maker Lab", icon="cpu")
+        self.resource = Resource.objects.create(
+            name="Prototyping Workshop",
+            resource_type=self.res_type,
+            description="Hardware lab",
+            capacity=25,
+            location="Block 10",
+            features=["Industrial 3D Printers", "CNC PCB Router"],
+        )
+        self.superuser = User.objects.create_superuser(
+            username="admin_tester",
+            email="admin_tester@campus.edu",
+            password="Password123!",
+        )
+        self.client.force_login(self.superuser)
+
+    def test_admin_change_page_renders_plain_text_features_without_json(self):
+        url = reverse('admin:resources_resource_change', args=[self.resource.id])
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        content = resp.content.decode('utf-8')
+        self.assertIn("Industrial 3D Printers\nCNC PCB Router", content)
+        self.assertNotIn('["Industrial 3D Printers"', content)
+
+    def test_admin_saves_plain_lines_and_comma_separated_features_as_list(self):
+        from resources.admin import ResourceAdminForm
+
+        form_lines = ResourceAdminForm(
+            data={
+                'name': self.resource.name,
+                'resource_type': self.res_type.id,
+                'description': self.resource.description,
+                'capacity': 25,
+                'location': self.resource.location,
+                'features': 'Projector\nWhiteboard\nFume Extractors',
+                'status': Resource.STATUS_AVAILABLE,
+                'max_duration_hours': 4,
+            },
+            instance=self.resource,
+        )
+        self.assertTrue(form_lines.is_valid(), form_lines.errors)
+        updated = form_lines.save()
+        self.assertEqual(updated.features, ['Projector', 'Whiteboard', 'Fume Extractors'])
+
+        form_commas = ResourceAdminForm(
+            data={
+                'name': self.resource.name,
+                'resource_type': self.res_type.id,
+                'description': self.resource.description,
+                'capacity': 25,
+                'location': self.resource.location,
+                'features': 'Oscilloscope, Soldering Station, AC',
+                'status': Resource.STATUS_AVAILABLE,
+                'max_duration_hours': 4,
+            },
+            instance=self.resource,
+        )
+        self.assertTrue(form_commas.is_valid(), form_commas.errors)
+        updated = form_commas.save()
+        self.assertEqual(updated.features, ['Oscilloscope', 'Soldering Station', 'AC'])
+

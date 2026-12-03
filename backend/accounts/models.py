@@ -18,6 +18,10 @@ class User(AbstractUser):
         (ROLE_ADMIN, 'Administrator'),
     ]
 
+    PUBLIC_REGISTRATION_ROLES = [
+        (ROLE_STUDENT, 'Student'),
+    ]
+
     role = models.CharField(
         max_length=20,
         choices=ROLE_CHOICES,
