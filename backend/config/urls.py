@@ -4,7 +4,10 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.views.static import serve
 from config.views import health_check, api_root
-from bookings.views import TimetableImportView, TimetableListView
+from bookings.views import (
+    TimetableImportView, TimetableListView, TimetableDetailView,
+    TimetableCancelView, TimetableCsvExportView
+)
 from bookings.analytics_views import AnalyticsDashboardView, BookingsCsvExportView, UsageCsvExportView
 from resources.views import ConsumableListCreateView, ConsumableDetailView, ConsumableStockAdjustView
 from accounts.views import NotificationListView, NotificationMarkReadView, NotificationMarkAllReadView
@@ -19,6 +22,9 @@ urlpatterns = [
     path('api/availability/', include('availability.urls')),
     path('api/permission-slips/', include('permissionslips.urls')),
     path('api/timetable/import/', TimetableImportView.as_view(), name='config-timetable-import'),
+    path('api/timetable/export-csv/', TimetableCsvExportView.as_view(), name='config-timetable-export-csv'),
+    path('api/timetable/<int:pk>/cancel/', TimetableCancelView.as_view(), name='config-timetable-cancel'),
+    path('api/timetable/<int:pk>/', TimetableDetailView.as_view(), name='config-timetable-detail'),
     path('api/timetable/', TimetableListView.as_view(), name='config-timetable-list'),
     path('api/consumables/', ConsumableListCreateView.as_view(), name='config-consumable-list'),
     path('api/consumables/<int:pk>/', ConsumableDetailView.as_view(), name='config-consumable-detail'),

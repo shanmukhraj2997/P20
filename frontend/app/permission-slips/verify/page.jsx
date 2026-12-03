@@ -178,7 +178,10 @@ export default function PermissionSlipVerificationPage() {
       });
       setFeedback({
         type: 'success',
-        message: `Room ${allocateSlipModal.resource_name} officially allocated! Booking #${resp.booking_id} created.`
+        message:
+          `Room ${allocateSlipModal.resource_name} officially allocated! Booking #${resp.booking_id} created.`
+          + (resp.partially_reassigned_count ? ` (${resp.partially_reassigned_count} booking partially reassigned; non-overlapping time retained.)` : '')
+          + (resp.displaced_bookings_count ? ` (${resp.displaced_bookings_count} fully overlapping booking displaced.)` : ''),
       });
       setAllocateSlipModal(null);
       fetchSlips();
@@ -631,7 +634,7 @@ export default function PermissionSlipVerificationPage() {
                               className="w-full bg-[#F5F5F5] border border-[#E5E5E5] rounded-xl p-2.5 text-xs text-[#111111] focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500"
                             />
                             <p className="text-[10px] text-[#6B6B6B] mt-1">
-                              Displaced users will be automatically notified, their consumables restored, and slots safely freed on PostgreSQL.
+                              On partial overlaps, original holders retain their un-overlapped hours and receive a reassignment notification; full overlaps cancel and restore consumables atomically.
                             </p>
                           </div>
                         )}

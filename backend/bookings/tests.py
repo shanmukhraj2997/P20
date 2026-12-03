@@ -1697,6 +1697,144 @@ CSE401,{self.resource.id},Monday,09:00,11:00,2026-09-07,2026-09-21"""
         self.assertEqual(tt_events[0]["color"], "#0284c7")
         self.assertIn("CSE301", tt_events[0]["title"])
 
+    def test_timetable_rbac_student_teacher_custodian_admin(self):
+        from bookings.models import TimetableEntry
+
+        faculty = User.objects.create_user(username="tt_faculty", password="Password123!", role=User.ROLE_FACULTY)
+        dept_head = User.objects.create_user(username="tt_hod", password="Password123!", role=User.ROLE_DEPT_HEAD, department="CS")
+        entry = TimetableEntry.objects.create(
+            resource=self.resource,
+            course_code="CS501",
+            weekday=0,
+            start_time=time(10, 0),
+            end_time=time(11, 0),
+            semester_start=datetime(2027, 1, 4).date(),
+            semester_end=datetime(2027, 1, 18).date(),
+        )
+
+        list_url = reverse('timetable-list')
+        export_url = reverse('timetable-export-csv')
+        import_url = reverse('timetable-import')
+        detail_url = reverse('timetable-detail', kwargs={'pk': entry.pk})
+        cancel_url = reverse('timetable-cancel', kwargs={'pk': entry.pk})
+
+        # Student & Teacher & Dept Head CAN view and download CSV
+        for allowed_client in [self.client_student, self._auth_client(faculty), self._auth_client(dept_head)]:
+            self.assertEqual(allowed_client.get(list_url).status_code, status.HTTP_200_OK)
+            res_csv = allowed_client.get(export_url)
+            self.assertEqual(res_csv.status_code, status.HTTP_200_OK)
+            self.assertIn("text/csv", res_csv["Content-Type"])
+            self.assertIn("CS501", res_csv.content.decode("utf-8"))
+
+        # Custodian denied view & export
+        self.assertEqual(self.client_custodian.get(list_url).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client_custodian.get(export_url).status_code, status.HTTP_403_FORBIDDEN)
+
+        # Student, Teacher, Custodian, Dept Head CANNOT upload/import, edit, delete, or cancel
+        csv_payload = {"csv_data": f"course_code,resource_id,weekday,start_time,end_time,semester_start,semester_end\nCS502,{self.resource.id},Tuesday,10:00,11:00,2027-01-04,2027-01-18", "role": "admin"}
+        for non_mgr in [self.client_student, self._auth_client(faculty), self.client_custodian, self._auth_client(dept_head)]:
+            self.assertEqual(non_mgr.post(import_url, csv_payload, format='json').status_code, status.HTTP_403_FORBIDDEN)
+            self.assertEqual(non_mgr.patch(detail_url, {"course_code": "HACKED"}, format='json').status_code, status.HTTP_403_FORBIDDEN)
+            self.assertEqual(non_mgr.delete(detail_url).status_code, status.HTTP_403_FORBIDDEN)
+            self.assertEqual(non_mgr.post(cancel_url, {"reason": "Unauthorized"}, format='json').status_code, status.HTTP_403_FORBIDDEN)
+
+        entry.refresh_from_db()
+        self.assertTrue(entry.is_active)
+        self.assertEqual(entry.course_code, "CS501")
+
+    def _auth_client(self, user):
+        c = APIClient()
+        tok, _ = Token.objects.get_or_create(user=user)
+        c.credentials(HTTP_AUTHORIZATION='Token ' + tok.key)
+        return c
+
+    def test_timetable_blocks_conflicting_bookings_and_soft_cancel_releases_slot(self):
+        from bookings.models import TimetableEntry
+
+        # Future Monday in 2027 so serializer past-time check passes cleanly
+        target_mon = datetime(2027, 2, 1).date()  # 2027-02-01 is Monday
+        csv_data = (
+            f"course_code,resource_id,weekday,start_time,end_time,semester_start,semester_end\n"
+            f"PYTHON101,{self.resource.id},Monday,10:00,11:00,{target_mon.isoformat()},{target_mon.isoformat()}\n"
+            f"DBMS102,{self.resource.id},Monday,11:00,12:00,{target_mon.isoformat()},{target_mon.isoformat()}\n"
+        )
+        import_url = reverse('timetable-import')
+        resp_import = self.client_admin.post(import_url, {"csv_data": csv_data}, format='json')
+        self.assertEqual(resp_import.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(resp_import.data["entries_created"], 2)
+        self.assertEqual(resp_import.data["bookings_generated"], 2)
+        self.assertEqual(resp_import.data["clashes_count"], 0)
+
+        # Re-importing the exact same CSV skips duplicates and creates no duplicate entries or self-clashes
+        resp_reimport = self.client_admin.post(import_url, {"csv_data": csv_data}, format='json')
+        self.assertEqual(resp_reimport.data["entries_created"], 0)
+        self.assertEqual(resp_reimport.data["duplicates_skipped"], 2)
+        self.assertEqual(resp_reimport.data["clashes_count"], 0)
+        self.assertEqual(TimetableEntry.objects.filter(course_code__in=["PYTHON101", "DBMS102"]).count(), 2)
+
+        book_url = reverse('booking-list-create')
+        mon_10 = timezone.make_aware(datetime.combine(target_mon, time(10, 0)))
+        mon_11 = timezone.make_aware(datetime.combine(target_mon, time(11, 0)))
+        mon_12 = timezone.make_aware(datetime.combine(target_mon, time(12, 0)))
+        mon_13 = timezone.make_aware(datetime.combine(target_mon, time(13, 0)))
+
+        # 10-11 AM (Python) blocked -> 409 Conflict
+        self.assertEqual(
+            self.client_student.post(book_url, {
+                "resource": self.resource.id, "start_time": mon_10.isoformat(), "end_time": mon_11.isoformat(), "purpose": "Overlap Python"
+            }, format='json').status_code,
+            status.HTTP_409_CONFLICT,
+        )
+        # 11-12 PM (DBMS) blocked -> 409 Conflict
+        self.assertEqual(
+            self.client_student.post(book_url, {
+                "resource": self.resource.id, "start_time": mon_11.isoformat(), "end_time": mon_12.isoformat(), "purpose": "Overlap DBMS"
+            }, format='json').status_code,
+            status.HTTP_409_CONFLICT,
+        )
+        # 12-1 PM (Free) allowed -> 201 Created
+        self.assertEqual(
+            self.client_student.post(book_url, {
+                "resource": self.resource.id, "start_time": mon_12.isoformat(), "end_time": mon_13.isoformat(), "purpose": "Valid study"
+            }, format='json').status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        # Authorized admin soft-cancels DBMS102
+        dbms_entry = TimetableEntry.objects.get(course_code="DBMS102")
+        cancel_url = reverse('timetable-cancel', kwargs={'pk': dbms_entry.pk})
+        resp_cancel = self.client_admin.post(cancel_url, {"reason": "Lab shifted to Block C"}, format='json')
+        self.assertEqual(resp_cancel.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp_cancel.data["released_slots_count"], 1)
+
+        # Record is preserved in DB with is_active=False; student view omits cancelled class
+        dbms_entry.refresh_from_db()
+        self.assertFalse(dbms_entry.is_active)
+        self.assertEqual(dbms_entry.cancellation_reason, "Lab shifted to Block C")
+        student_tt = self.client_student.get(reverse('timetable-list')).data
+        student_codes = [item["course_code"] for item in (student_tt if isinstance(student_tt, list) else student_tt.get("results", []))]
+        self.assertIn("PYTHON101", student_codes)
+        self.assertNotIn("DBMS102", student_codes)
+
+        # Re-importing CSV containing cancelled DBMS102 preserves its cancelled status without resurrecting holds
+        self.client_admin.post(import_url, {"csv_data": csv_data}, format='json')
+        dbms_entry.refresh_from_db()
+        self.assertFalse(dbms_entry.is_active)
+
+        # 11-12 PM is now bookable while 10-11 AM (PYTHON101) remains blocked
+        self.assertEqual(
+            self.client_student.post(book_url, {
+                "resource": self.resource.id, "start_time": mon_11.isoformat(), "end_time": mon_12.isoformat(), "purpose": "Book freed 11-12"
+            }, format='json').status_code,
+            status.HTTP_201_CREATED,
+        )
+        self.assertEqual(
+            self.client_student.post(book_url, {
+                "resource": self.resource.id, "start_time": mon_10.isoformat(), "end_time": mon_11.isoformat(), "purpose": "Still blocked 10-11"
+            }, format='json').status_code,
+            status.HTTP_409_CONFLICT,
+        )
+
 
 class ConsumablesAndNotificationsPhase5Tests(TransactionTestCase):
     """

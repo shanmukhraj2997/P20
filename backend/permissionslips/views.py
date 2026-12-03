@@ -405,6 +405,9 @@ class PermissionSlipAllocateView(APIView):
                 ).select_related('booking', 'booking__requester')
             )
 
+            displaced_count = 0
+            partially_reassigned_count = 0
+            override_audit_entries = []
             if overlapping_slots:
                 # Check for another official allocation
                 official_slots = [s for s in overlapping_slots if s.booking.source == Booking.SOURCE_OFFICIAL_PERMISSION]
@@ -432,34 +435,120 @@ class PermissionSlipAllocateView(APIView):
                         ]
                     }, status=status.HTTP_400_BAD_REQUEST)
 
-                # Execute Override & Displacement
-                displaced_count = 0
+                # Execute atomic Override (preserving non-overlapping segments on partial overlaps)
                 now = timezone.now()
+                slip_start = slip_locked.start_datetime
+                slip_end = slip_locked.end_datetime
+
                 for slot in overlapping_slots:
-                    cb = slot.booking
-                    # Deactivate slot first so GiST exclusion constraint frees the range
+                    cb = Booking.objects.select_for_update().get(pk=slot.booking_id)
+                    slot_start = slot.period.lower
+                    slot_end = slot.period.upper
+
+                    # Deactivate the conflicted slot first so GiST exclusion constraint frees the range
                     slot.is_active = False
                     slot.save(update_fields=['is_active'])
 
-                    # Mark booking cancelled with displacement reason
-                    cb.status = Booking.STATUS_CANCELLED
-                    cb.reviewed_by = request.user
-                    cb.reviewed_at = now
-                    cb.decision_note = f"Displaced by Official University Permission Slip [{slip_locked.reference_number}]: {override_reason}"
-                    cb.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'decision_note', 'updated_at'])
+                    retained_segments = []
+                    if slot_start and slip_start and slot_start < slip_start:
+                        retained_segments.append((slot_start, slip_start))
+                    if slot_end and slip_end and slip_end < slot_end:
+                        retained_segments.append((slip_end, slot_end))
 
-                    # Restore any allocated consumables
-                    restore_booking_consumables(cb)
-
-                    # Send notification to displaced user
-                    time_range_fmt = f"{slot.period.lower.strftime('%Y-%m-%d %H:%M')} - {slot.period.upper.strftime('%H:%M')}" if slot.period and slot.period.lower else ""
-                    Notification.objects.create(
-                        user=cb.requester,
-                        type=Notification.TYPE_CANCELLATION,
-                        title="Booking Displaced by Official University Allocation",
-                        message=f"Your booking #{cb.id} for {slip_locked.resource.name} ({time_range_fmt}) was displaced by Official University Permission Slip [{slip_locked.reference_number}]. Reason: {override_reason}"
+                    overlap_start = max(slot_start, slip_start) if slot_start and slip_start else slip_start
+                    overlap_end = min(slot_end, slip_end) if slot_end and slip_end else slip_end
+                    overlap_fmt = (
+                        f"{timezone.localtime(overlap_start).strftime('%Y-%m-%d %H:%M')} - "
+                        f"{timezone.localtime(overlap_end).strftime('%H:%M')}"
                     )
-                    displaced_count += 1
+
+                    if not retained_segments:
+                        # Complete overlap: mark existing booking cancelled & restore consumables
+                        cb.status = Booking.STATUS_CANCELLED
+                        cb.reviewed_by = request.user
+                        cb.reviewed_at = now
+                        cb.decision_note = (
+                            f"Displaced by Official University Permission Slip [{slip_locked.reference_number}]: {override_reason}"
+                        )
+                        cb.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'decision_note', 'updated_at'])
+                        restore_booking_consumables(cb)
+
+                        time_range_fmt = (
+                            f"{timezone.localtime(slot_start).strftime('%Y-%m-%d %H:%M')} - "
+                            f"{timezone.localtime(slot_end).strftime('%H:%M')}"
+                            if slot_start and slot_end else ""
+                        )
+                        Notification.objects.create(
+                            user=cb.requester,
+                            type=Notification.TYPE_CANCELLATION,
+                            title="Booking Displaced by Official University Allocation",
+                            message=(
+                                f"Your booking #{cb.id} for {slip_locked.resource.name} ({time_range_fmt}) was displaced "
+                                f"by Official University Permission Slip [{slip_locked.reference_number}] ({slip_locked.purpose}). "
+                                f"Reason: {override_reason}"
+                            )
+                        )
+                        displaced_count += 1
+                        override_audit_entries.append(
+                            f"Original Booking #{cb.id} ({time_range_fmt}) by {cb.requester.username} fully displaced (overlap {overlap_fmt})."
+                        )
+                    else:
+                        # Partial overlap: keep un-overlapped time active for original owner
+                        first_start, first_end = retained_segments[0]
+                        BookingSlot.objects.create(
+                            booking=cb,
+                            resource=cb.resource,
+                            period=DateTimeTZRange(first_start, first_end),
+                            is_active=True,
+                        )
+                        if len(retained_segments) > 1:
+                            second_start, second_end = retained_segments[1]
+                            cont_booking = Booking.objects.create(
+                                requester=cb.requester,
+                                resource=cb.resource,
+                                purpose=cb.purpose,
+                                status=cb.status,
+                                kind=cb.kind,
+                                source=cb.source,
+                                reviewed_by=request.user,
+                                reviewed_at=now,
+                                decision_note=(
+                                    f"Continuation slot split from Booking #{cb.id} after Official Permission Slip "
+                                    f"[{slip_locked.reference_number}]."
+                                ),
+                            )
+                            BookingSlot.objects.create(
+                                booking=cont_booking,
+                                resource=cb.resource,
+                                period=DateTimeTZRange(second_start, second_end),
+                                is_active=True,
+                            )
+
+                        retained_fmt = ", ".join(
+                            f"{timezone.localtime(rs).strftime('%Y-%m-%d %H:%M')} - {timezone.localtime(re).strftime('%H:%M')}"
+                            for rs, re in retained_segments
+                        )
+                        cb.decision_note = (
+                            f"Partially reassigned ({overlap_fmt}) to Official University Permission Slip "
+                            f"[{slip_locked.reference_number}]; retained {retained_fmt}. Reason: {override_reason}"
+                        )
+                        cb.save(update_fields=['decision_note', 'updated_at'])
+
+                        Notification.objects.create(
+                            user=cb.requester,
+                            type=Notification.TYPE_CANCELLATION,
+                            title="Booking Partially Reassigned by Official University Allocation",
+                            message=(
+                                f"The overlapping portion ({overlap_fmt}) of your booking #{cb.id} for {slip_locked.resource.name} "
+                                f"was reassigned by Official University Permission Slip [{slip_locked.reference_number}] "
+                                f"({slip_locked.purpose}). You retain {retained_fmt}. Reason: {override_reason}"
+                            ),
+                        )
+                        partially_reassigned_count += 1
+                        override_audit_entries.append(
+                            f"Original Booking #{cb.id} partially reassigned for {overlap_fmt}; "
+                            f"{cb.requester.username} retained {retained_fmt}."
+                        )
 
             # Create the official Booking
             new_booking = Booking.objects.create(
@@ -490,26 +579,48 @@ class PermissionSlipAllocateView(APIView):
                 slip_locked.conflict_override_reason = override_reason
             slip_locked.save(update_fields=['verification_status', 'linked_booking', 'conflict_override_reason', 'updated_at'])
 
-            # Log audit
+            if override_audit_entries:
+                approver_label = request.user.get_full_name() or request.user.username
+                slip_locked.log_action(
+                    action='conflict_override',
+                    performed_by=request.user,
+                    previous_status=prev_status,
+                    new_status=PermissionSlip.STATUS_ALLOCATED,
+                    notes=(
+                        f"Authorized override by {approver_label} -> New Allocation Booking #{new_booking.id}. "
+                        f"Reason: {override_reason}. Details: {' | '.join(override_audit_entries)}"
+                    ),
+                )
+
+            # Log allocation audit
             slip_locked.log_action(
                 action='allocated',
                 performed_by=request.user,
                 previous_status=prev_status,
                 new_status=PermissionSlip.STATUS_ALLOCATED,
-                notes=f"Room {slip_locked.resource.name} officially allocated as Booking #{new_booking.id}." + (f" Displaced {displaced_count} booking(s)." if override else "")
+                notes=(
+                    f"Room {slip_locked.resource.name} officially allocated as Booking #{new_booking.id}."
+                    + (
+                        f" Displaced {displaced_count}, partially reassigned {partially_reassigned_count} booking(s)."
+                        if override else ""
+                    )
+                )
             )
 
             # Send notification to requester
+            local_start = timezone.localtime(slip_locked.start_datetime)
+            local_end = timezone.localtime(slip_locked.end_datetime)
             Notification.objects.create(
                 user=slip_locked.requester,
                 type=Notification.TYPE_APPROVAL,
                 title="Official University Room Allocation Confirmed",
-                message=f"Room {slip_locked.resource.name} has been officially allocated for your permission slip [{slip_locked.reference_number}] from {slip_locked.start_datetime.strftime('%Y-%m-%d %H:%M')} to {slip_locked.end_datetime.strftime('%H:%M')}. Booking ID: #{new_booking.id}."
+                message=f"Room {slip_locked.resource.name} has been officially allocated for your permission slip [{slip_locked.reference_number}] from {local_start.strftime('%Y-%m-%d %H:%M')} to {local_end.strftime('%H:%M')}. Booking ID: #{new_booking.id}."
             )
 
         return Response({
             "message": f"Room {slip.resource.name} successfully allocated for Permission Slip [{slip.reference_number}].",
             "booking_id": new_booking.id,
-            "displaced_bookings_count": displaced_count if override else 0,
+            "displaced_bookings_count": displaced_count,
+            "partially_reassigned_count": partially_reassigned_count,
             "slip": PermissionSlipSerializer(slip_locked, context={'request': request}).data
         }, status=status.HTTP_201_CREATED)

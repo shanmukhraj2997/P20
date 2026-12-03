@@ -399,8 +399,11 @@ Every endpoint below exists in the repository source code:
 | `POST` | `/api/bookings/<id>/check-in/` | Desk check-in using booking primary key | Custodian, Admin | [backend/bookings/views.py](file:///d:/Django%20Rpl/backend/bookings/views.py) |
 | `GET` | `/api/bookings/export.ics` | Export all personal bookings as iCalendar feed (.ics) | `IsAuthenticated` | [backend/bookings/views.py](file:///d:/Django%20Rpl/backend/bookings/views.py) |
 | `GET` | `/api/bookings/<id>/export.ics` | Export single booking as standard RFC 5545 iCalendar file | `IsAuthenticated` | [backend/bookings/views.py](file:///d:/Django%20Rpl/backend/bookings/views.py) |
-| `POST` | `/api/bookings/timetable/import/` | CSV batch import of semester academic schedule holds | `admin` only | [backend/bookings/views.py](file:///d:/Django%20Rpl/backend/bookings/views.py) |
-| `GET` | `/api/bookings/timetable/` | List active timetable holds by resource or semester | `IsAuthenticated` | [backend/bookings/views.py](file:///d:/Django%20Rpl/backend/bookings/views.py) |
+| `POST` | `/api/bookings/timetable/import/` | CSV batch import of semester holds with deduplication & clash check | `admin` / `facility_mgr` | [backend/bookings/views.py](file:///d:/Django%20Rpl/backend/bookings/views.py) |
+| `GET` | `/api/bookings/timetable/` | List active (non-cancelled for non-admins) timetable schedules | Non-custodian auth | [backend/bookings/views.py](file:///d:/Django%20Rpl/backend/bookings/views.py) |
+| `GET` | `/api/bookings/timetable/export-csv/` | Download active campus timetable schedules as CSV | Non-custodian auth | [backend/bookings/views.py](file:///d:/Django%20Rpl/backend/bookings/views.py) |
+| `GET` / `PATCH` / `DELETE` | `/api/bookings/timetable/<id>/` | Retrieve, atomically update, or soft-cancel a timetable entry | `GET`: non-custodian; `PATCH`/`DELETE`: `admin`/`facility_mgr` | [backend/bookings/views.py](file:///d:/Django%20Rpl/backend/bookings/views.py) |
+| `POST` | `/api/bookings/timetable/<id>/cancel/` | Soft-cancel timetable class (`is_active=False`) & release room slots | `admin` / `facility_mgr` | [backend/bookings/views.py](file:///d:/Django%20Rpl/backend/bookings/views.py) |
 | `GET` | `/api/bookings/analytics/dashboard/` | Utilization %, peak hours, weekday demand, KPI summaries | Custodian, Dept, Admin | [backend/bookings/analytics_views.py](file:///d:/Django%20Rpl/backend/bookings/analytics_views.py) |
 | `GET` | `/api/bookings/reports/bookings/export-csv/` | Download comprehensive booking logs as CSV | Custodian, Dept, Admin | [backend/bookings/analytics_views.py](file:///d:/Django%20Rpl/backend/bookings/analytics_views.py) |
 | `GET` | `/api/bookings/reports/usage/export-csv/` | Download resource capacity and operating utilization CSV | Custodian, Dept, Admin | [backend/bookings/analytics_views.py](file:///d:/Django%20Rpl/backend/bookings/analytics_views.py) |
@@ -537,7 +540,7 @@ erDiagram
 | `/approvals` | `app/approvals/page.jsx` | Authorization desk for custodians and department heads; approve or reject bookings with mandatory reviewer feedback notes. |
 | `/check-in` | `app/check-in/page.jsx` | Physical Check-in Desk featuring live camera QR code scanner, manual UUID token input, and today's session roster. |
 | `/maintenance` | `app/maintenance/page.jsx` | Downtime and maintenance scheduler; detects conflicting reservations and offers atomic auto-cancellation with user notifications. |
-| `/timetable` | `app/timetable/page.jsx` | Administrative portal for batch importing academic semester timetables via CSV with clash preview and validation logs. |
+| `/timetable` | `app/timetable/page.jsx` | Role-scoped timetable portal: read-only schedule view & CSV download for students/faculty/HODs; CSV batch import, edit, and soft-cancel controls for Admins/Facility Managers. |
 | `/consumables` | `app/consumables/page.jsx` | Lab inventory management dashboard with low-stock warnings, stock adjustment modals, and consumable allocation logs. |
 | `/analytics` | `app/analytics/page.jsx` | Executive reporting suite featuring Recharts visualizations: Operating Utilization %, Category Distribution, Hourly Demand, and CSV exports. |
 
@@ -554,14 +557,14 @@ erDiagram
 | **M1** | **Resource Catalogue & Category Management** | **Completed** | [backend/resources/views.py](file:///d:/Django%20Rpl/backend/resources/views.py), [frontend/app/resources/page.jsx](file:///d:/Django%20Rpl/frontend/app/resources/page.jsx) | Image file upload to cloud S3/GCS bucket (currently accepts image URLs). |
 | **M2** | **Operating Rules & Blackout Engine** | **Completed** | [backend/availability/models.py](file:///d:/Django%20Rpl/backend/availability/models.py), [frontend/app/maintenance/page.jsx](file:///d:/Django%20Rpl/frontend/app/maintenance/page.jsx) | Add recurrence support to blackout periods (e.g., recurring cleaning windows). |
 | **M3** | **Conflict-Safe Booking Engine (GiST Exclusion)** | **Completed** | [backend/bookings/models.py](file:///d:/Django%20Rpl/backend/bookings/models.py#L330-L339), [docs/performance.md](file:///d:/Django%20Rpl/docs/performance.md) | None. Validated under 500-user concurrent write load. |
-| **M4** | **Timetable Integration & Academic Holds** | **Completed** | [backend/bookings/views.py](file:///d:/Django%20Rpl/backend/bookings/views.py#L1100-L1270), [frontend/app/timetable/page.jsx](file:///d:/Django%20Rpl/frontend/app/timetable/page.jsx) | Add export template for semester timetable spreadsheets. |
+| **M4** | **Timetable Integration, RBAC & Soft Cancellation** | **Completed** | [backend/bookings/views.py](file:///d:/Django%20Rpl/backend/bookings/views.py), [frontend/app/timetable/page.jsx](file:///d:/Django%20Rpl/frontend/app/timetable/page.jsx) | Role-gated CSV upload/edit/soft-cancel (`admin`/`facility_mgr`), CSV download & deduplicated import, audit preservation. |
 | **M4-Rec** | **Recurring Bookings & iCal Export (.ics)** | **Completed** | [backend/bookings/views.py](file:///d:/Django%20Rpl/backend/bookings/views.py#L900-L1050), [frontend/app/my-bookings/page.jsx](file:///d:/Django%20Rpl/frontend/app/my-bookings/page.jsx) | Bi-weekly and monthly recurrence patterns (currently weekly interval supported). |
 | **M5** | **Multi-Role Approval Workflows** | **Completed** | [backend/bookings/views.py](file:///d:/Django%20Rpl/backend/bookings/views.py#L600-L750), [frontend/app/approvals/page.jsx](file:///d:/Django%20Rpl/frontend/app/approvals/page.jsx) | Multi-tier approval chaining (currently single custodian/head approval required). |
 | **M6** | **Manual Check-in, Check-out & Desk Attendance** | **Completed** | [backend/bookings/views.py](file:///d:/Django%20Rpl/backend/bookings/views.py), [frontend/app/check-in/page.jsx](file:///d:/Django%20Rpl/frontend/app/check-in/page.jsx) | QR tokens removed; replaced by manual Check-In & Check-Out lifecycle with staff desk dashboard. |
 | **M7** | **Maintenance Overlap Cancellation** | **Completed** | [backend/availability/views.py](file:///d:/Django%20Rpl/backend/availability/views.py#L30-L80), [frontend/app/maintenance/page.jsx](file:///d:/Django%20Rpl/frontend/app/maintenance/page.jsx) | Batch SMS integration for cancelled students (in-app + email notification working). |
 | **M8** | **Consumables Stock & CheckConstraint** | **Completed** | [backend/resources/models.py](file:///d:/Django%20Rpl/backend/resources/models.py#L156-L161), [frontend/app/consumables/page.jsx](file:///d:/Django%20Rpl/frontend/app/consumables/page.jsx) | Automatic purchase order email generation when stock drops below threshold. |
 | **M9** | **Analytics & CSV Reporting Engine** | **Completed** | [backend/bookings/analytics.py](file:///d:/Django%20Rpl/backend/bookings/analytics.py), [frontend/app/analytics/page.jsx](file:///d:/Django%20Rpl/frontend/app/analytics/page.jsx) | PDF export layout for executive board meetings. |
-| **M10** | **Official Permission Slip Verification & Priority Allocation** | **Completed** | [backend/permissionslips/views.py](file:///d:/Django%20Rpl/backend/permissionslips/views.py), [frontend/app/permission-slips/verify/page.jsx](file:///d:/Django%20Rpl/frontend/app/permission-slips/verify/page.jsx) | Paper slip submission, admin/HOD verification, atomic displacement of website bookings, GiST preserved. |
+| **M10** | **Permission Slip Camera Capture & Partial-Overlap Override** | **Completed** | [backend/permissionslips/views.py](file:///d:/Django%20Rpl/backend/permissionslips/views.py), [frontend/app/permission-slips/page.jsx](file:///d:/Django%20Rpl/frontend/app/permission-slips/page.jsx) | File + `getUserMedia` camera capture, admin verification, partial-overlap split preserving un-overlapped booking hours. |
 | **Auth** | **Frosted Glass Auth & Forgot Password** | **Completed** | [backend/accounts/views.py](file:///d:/Django%20Rpl/backend/accounts/views.py#L180-L260), [frontend/app/login/page.jsx](file:///d:/Django%20Rpl/frontend/app/login/page.jsx) | Production SMTP credentials configuration (currently logs tokens to console in dev). |
 
 ---
@@ -571,7 +574,7 @@ erDiagram
 ### 9.1 Authentication Implementation
 - **Mechanism:** DRF Token Authentication. Upon successful credentials verification via `POST /api/accounts/login/`, a unique hex token is returned and saved in browser `localStorage` as `p20_auth_token`.
 - **Dual Credential Fallback:** `LoginSerializer` in [backend/accounts/serializers.py](file:///d:/Django%20Rpl/backend/accounts/serializers.py#L43-L65) authenticates input usernames directly; if not found, it checks `demo_<username>`. This allows users to sign in cleanly as `student`, `admin`, or `faculty` without needing `demo_` prefixes.
-- **Privilege Escalation Prevention:** Verified by security unit test `test_registration_cannot_set_role` in [backend/accounts/tests.py](file:///d:/Django%20Rpl/backend/accounts/tests.py#L52-L67). Public registration unconditionally assigns `role = User.ROLE_STUDENT` regardless of payload attributes. Role modifications require an authenticated admin via `PATCH /api/accounts/users/<id>/role/`.
+- **Privilege Escalation Prevention:** Verified by tests in [backend/accounts/tests.py](file:///d:/Django%20Rpl/backend/accounts/tests.py). Public registration strictly creates `role = User.ROLE_STUDENT` (`is_staff=False, is_superuser=False`), rejects non-student roles (`faculty`, `teacher`, `dept_head`, `admin`, `superuser`) and privilege flags (`is_superuser`, `is_staff`) with `HTTP 400`, and login never trusts client role parameters. Role changes require an authenticated admin via Django Admin or `PATCH /api/accounts/users/<id>/role/`.
 - **Forgot Password Flow:**
   1. User submits identifier (`email_or_username`).
   2. Backend generates a cryptographic one-time token via `django.contrib.auth.tokens.default_token_generator.make_token(user)`.
@@ -742,7 +745,7 @@ Or in separate terminals:
 ## 14. Testing and Quality Assurance
 
 ### 14.1 Test Suites Overview
-The platform contains **128 automated tests** (122 Django backend tests across `accounts`, `resources`, `availability`, `bookings`, `permissionslips`, and `config` + 6 frontend validation tests):
+The platform contains **146 automated tests** (`133` Django backend tests across `accounts`, `resources`, `availability`, `bookings`, `permissionslips`, and `config` + `13` frontend unit tests):
 
 ### 14.2 Executing Tests
 - **Backend Test Suite:**
@@ -814,8 +817,8 @@ The platform contains **128 automated tests** (122 Django backend tests across `
    - The user requested an institutional look with white-to-orange background gradients and frosted glass components, balancing modern aesthetic standards with university identity.
 5. **Replacement of QR Attendance with Manual Desk Check-In & Check-Out:**
    - QR code generation, camera scanning, and UUID tokens were fully replaced with a straightforward manual Check-In and Check-Out system. Authorized staff (Custodians, Department Heads, Facility Managers, Admins) manage attendance from `/check-in` while preserving the 15-minute window validation, atomic state transitions (`checked_in`, `completed`), and desk override capability.
-6. **Official University Permission Slip Verification & Priority Allocation:**
-   - Implemented a dedicated `permissionslips` app for official paper permissions. Certified permission slips can allocate rooms with priority: authorized officials (`facility_mgr`, `admin`) can displace existing website bookings. The displacement is atomic: conflicting slots are deactivated (`is_active = False`), bookings cancelled with justification, consumables restored, affected users notified, and a new official booking with active `BookingSlot` created, preserving PostgreSQL GiST exclusion constraints without violations. Official allocations are badged with `OFFICIAL UNIVERSITY ALLOCATION` across calendar, details, and lists.
+6. **Official University Permission Slip Camera Capture, Verification & Partial-Overlap Override:**
+   - Implemented a dedicated `permissionslips` app for official paper permissions with both file upload and browser `navigator.mediaDevices.getUserMedia()` camera capture (live preview, capture, retake, file/MIME/size validation, and stream track cleanup). Certified permission slips can allocate rooms with priority: authorized officials (`facility_mgr`, `admin`) can atomically override overlapping website bookings. On partial overlaps (e.g., `10 AM – 12 PM` overlapped by `11 AM – 12 PM`), the original holder retains their un-overlapped period (`10 AM – 11 AM`) and receives a partial reassignment notice; on full overlaps, conflicting slots are deactivated, bookings cancelled, consumables restored, and affected users notified, all while preserving PostgreSQL GiST exclusion constraints and audit logs.
 
 ---
 

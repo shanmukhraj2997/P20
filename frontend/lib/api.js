@@ -167,6 +167,21 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ csv_data: csvData })
     }),
+    exportCsv: (params = {}) => {
+      const qs = new URLSearchParams(params).toString();
+      return apiBlobRequest(`/bookings/timetable/export-csv/${qs ? `?${qs}` : ''}`);
+    },
+    update: (id, data) => apiRequest(`/bookings/timetable/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+    cancel: (id, reason = '') => apiRequest(`/bookings/timetable/${id}/cancel/`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+    delete: (id) => apiRequest(`/bookings/timetable/${id}/`, {
+      method: 'DELETE',
+    }),
   },
 
   // Maintenance & Blackout endpoints (M7)

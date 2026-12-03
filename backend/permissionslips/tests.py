@@ -342,3 +342,199 @@ class PermissionSlipTests(TestCase):
         self.assertIsNotNone(new_slot)
         self.assertEqual(new_slot.period.lower, start_time)
         self.assertEqual(new_slot.period.upper, end_time)
+
+    def test_partial_overlap_override_preserves_unoverlapped_hours_and_audit(self):
+        # Teacher A has approved booking 10:00 AM - 12:00 PM
+        base_day = (timezone.now() + timedelta(days=7)).replace(hour=10, minute=0, second=0, microsecond=0)
+        b_a_start = base_day
+        b_a_end = base_day + timedelta(hours=2)  # 12:00 PM
+
+        teacher_a = User.objects.create_user(
+            username="teacher_a", password="Password123!", email="ta@campus.edu", role=User.ROLE_FACULTY
+        )
+        teacher_a_booking = Booking.objects.create(
+            requester=teacher_a,
+            resource=self.room,
+            purpose="Teacher A 2-Hour Lab",
+            status=Booking.STATUS_APPROVED,
+            source=Booking.SOURCE_WEBSITE,
+        )
+        orig_slot = BookingSlot.objects.create(
+            booking=teacher_a_booking,
+            resource=self.room,
+            period=DateTimeTZRange(b_a_start, b_a_end),
+            is_active=True,
+        )
+
+        # Teacher B submits camera-captured JPG permission slip for 11:00 AM - 12:00 PM
+        p_start = base_day + timedelta(hours=1)
+        p_end = base_day + timedelta(hours=2)
+        camera_jpg = SimpleUploadedFile(
+            "camera_capture.jpg",
+            b"\xff\xd8\xff\xe0\x00\x10JFIFmockjpeg",
+            content_type="image/jpeg",
+        )
+        self.auth(self.faculty_cs)
+        resp_create = self.client.post(reverse('permission-slip-list-create'), {
+            "reference_number": "PARTIAL-2026-001",
+            "resource": self.room.id,
+            "department": "Computer Science",
+            "purpose": "Dean Inspection Session",
+            "start_datetime": p_start.isoformat(),
+            "end_datetime": p_end.isoformat(),
+            "issuing_authority_name": "Dean Academic",
+            "issuing_authority_designation": "Dean",
+            "issue_date": timezone.now().date().isoformat(),
+            "uploaded_document": camera_jpg,
+        })
+        self.assertEqual(resp_create.status_code, status.HTTP_201_CREATED)
+        slip_id = resp_create.data["id"]
+
+        # Unverified slip cannot allocate
+        self.auth(self.admin)
+        resp_unverified = self.client.post(
+            reverse('permission-slip-allocate', kwargs={'pk': slip_id}),
+            {"override": True, "override_reason": "Early try"},
+        )
+        self.assertEqual(resp_unverified.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Ordinary teacher / student cannot verify or override
+        self.auth(teacher_a)
+        self.assertEqual(
+            self.client.post(reverse('permission-slip-verify', kwargs={'pk': slip_id}), {}).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.auth(self.student)
+        self.assertEqual(
+            self.client.post(
+                reverse('permission-slip-allocate', kwargs={'pk': slip_id}),
+                {"override": True, "override_reason": "Blocked"},
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Admin verifies and approves partial override
+        self.auth(self.admin)
+        self.assertEqual(
+            self.client.post(
+                reverse('permission-slip-verify', kwargs={'pk': slip_id}),
+                {"verification_notes": "Verified original seal"},
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+        resp_alloc = self.client.post(
+            reverse('permission-slip-allocate', kwargs={'pk': slip_id}),
+            {"override": True, "override_reason": "Dean Academic inspection priority"},
+        )
+        self.assertEqual(resp_alloc.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(resp_alloc.data["displaced_bookings_count"], 0)
+        self.assertEqual(resp_alloc.data["partially_reassigned_count"], 1)
+
+        # Teacher A retains 10:00 AM - 11:00 AM active (NOT cancelled!)
+        teacher_a_booking.refresh_from_db()
+        orig_slot.refresh_from_db()
+        self.assertEqual(teacher_a_booking.status, Booking.STATUS_APPROVED)
+        self.assertFalse(orig_slot.is_active)  # Original 10-12 slot preserved inactive for audit
+        retained_slot = teacher_a_booking.slots.filter(is_active=True).first()
+        self.assertIsNotNone(retained_slot)
+        self.assertEqual(retained_slot.period.lower, b_a_start)
+        self.assertEqual(retained_slot.period.upper, p_start)
+
+        # Teacher B holds 11:00 AM - 12:00 PM
+        slip = PermissionSlip.objects.get(pk=slip_id)
+        self.assertIsNotNone(slip.linked_booking)
+        b_slot = slip.linked_booking.slots.filter(is_active=True).first()
+        self.assertEqual(b_slot.period.lower, p_start)
+        self.assertEqual(b_slot.period.upper, p_end)
+
+        # Both teachers notified accurately
+        ta_notif = Notification.objects.filter(user=teacher_a).order_by('-created_at').first()
+        tb_notif = Notification.objects.filter(user=self.faculty_cs, type=Notification.TYPE_APPROVAL).order_by('-created_at').first()
+        self.assertIsNotNone(ta_notif)
+        self.assertIn("retain", ta_notif.message.lower())
+        self.assertIsNotNone(tb_notif)
+
+        # Audit log records conflict_override
+        self.assertTrue(PermissionSlipAuditLog.objects.filter(slip=slip, action='conflict_override').exists())
+
+    def test_interior_split_override_and_rejected_slip_safeguard(self):
+        base_day = (timezone.now() + timedelta(days=8)).replace(hour=9, minute=0, second=0, microsecond=0)
+        b_start = base_day                # 09:00
+        b_end = base_day + timedelta(hours=4)  # 13:00
+        teacher_a = User.objects.create_user(
+            username="teacher_split", password="Password123!", role=User.ROLE_FACULTY
+        )
+        booking = Booking.objects.create(
+            requester=teacher_a, resource=self.room, purpose="4-hour seminar", status=Booking.STATUS_APPROVED
+        )
+        BookingSlot.objects.create(booking=booking, resource=self.room, period=DateTimeTZRange(b_start, b_end), is_active=True)
+
+        p_start = base_day + timedelta(hours=1)  # 10:00
+        p_end = base_day + timedelta(hours=3)    # 12:00
+        slip = PermissionSlip.objects.create(
+            reference_number="SPLIT-2026-002",
+            requester=self.faculty_cs,
+            resource=self.room,
+            department="Computer Science",
+            purpose="VC Address",
+            start_datetime=p_start,
+            end_datetime=p_end,
+            uploaded_document=self.dummy_pdf,
+            issuing_authority_name="VC",
+            issuing_authority_designation="Vice Chancellor",
+            issue_date=timezone.now().date(),
+            verification_status=PermissionSlip.STATUS_REJECTED,
+        )
+
+        # Rejected slip cannot allocate or modify booking
+        self.auth(self.admin)
+        self.assertEqual(
+            self.client.post(
+                reverse('permission-slip-allocate', kwargs={'pk': slip.pk}),
+                {"override": True, "override_reason": "Try rejected"},
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Mark verified & allocate override -> Teacher A keeps [09:00, 10:00) and continuation [12:00, 13:00)
+        slip.verification_status = PermissionSlip.STATUS_VERIFIED
+        slip.save()
+        resp = self.client.post(
+            reverse('permission-slip-allocate', kwargs={'pk': slip.pk}),
+            {"override": True, "override_reason": "Confirmed VC Address"},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        active_teacher_slots = BookingSlot.objects.filter(
+            booking__requester=teacher_a, resource=self.room, is_active=True
+        ).order_by('period')
+        self.assertEqual(active_teacher_slots.count(), 2)
+        self.assertEqual((active_teacher_slots[0].period.lower, active_teacher_slots[0].period.upper), (b_start, p_start))
+        self.assertEqual((active_teacher_slots[1].period.lower, active_teacher_slots[1].period.upper), (p_end, b_end))
+
+    def test_empty_file_and_bad_mime_rejected_on_slip_upload(self):
+        empty_file = SimpleUploadedFile("empty.jpg", b"", content_type="image/jpeg")
+        bad_mime = SimpleUploadedFile("fake.jpg", b"#!/bin/sh", content_type="application/x-sh")
+        now = timezone.now()
+        self.auth(self.faculty_cs)
+        base_payload = {
+            "resource": self.room.id,
+            "department": "Computer Science",
+            "purpose": "Doc check",
+            "start_datetime": (now + timedelta(days=9, hours=10)).isoformat(),
+            "end_datetime": (now + timedelta(days=9, hours=11)).isoformat(),
+            "issuing_authority_name": "Dean",
+            "issuing_authority_designation": "Dean",
+            "issue_date": now.date().isoformat(),
+        }
+        self.assertEqual(
+            self.client.post(reverse('permission-slip-list-create'), {
+                **base_payload, "reference_number": "BAD-EMPTY-1", "uploaded_document": empty_file
+            }).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            self.client.post(reverse('permission-slip-list-create'), {
+                **base_payload, "reference_number": "BAD-MIME-2", "uploaded_document": bad_mime
+            }).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import Header from '@/components/Header';
@@ -9,6 +9,7 @@ import StatusBadge from '@/components/StatusBadge';
 import LoadingState from '@/components/LoadingState';
 import EmptyState from '@/components/EmptyState';
 import { api } from '@/lib/api';
+import { validateSlipFile, formatCameraError } from '@/lib/slipValidation';
 import Link from 'next/link';
 
 export default function PermissionSlipsPage() {
@@ -33,10 +34,172 @@ export default function PermissionSlipsPage() {
   const [issuingAuthorityDesignation, setIssuingAuthorityDesignation] = useState('');
   const [issueDate, setIssueDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [documentFile, setDocumentFile] = useState(null);
+  const [selectedPreviewUrl, setSelectedPreviewUrl] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Camera Capture State
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraLoading, setCameraLoading] = useState(false);
+  const [cameraError, setCameraError] = useState(null);
+  const [capturedBlob, setCapturedBlob] = useState(null);
+  const [capturedPreviewUrl, setCapturedPreviewUrl] = useState(null);
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const streamRef = useRef(null);
 
   // Modal State
   const [selectedSlip, setSelectedSlip] = useState(null);
+
+  const stopCameraTracks = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopCameraTracks();
+    };
+  }, [stopCameraTracks]);
+
+  useEffect(() => {
+    return () => {
+      if (capturedPreviewUrl) URL.revokeObjectURL(capturedPreviewUrl);
+    };
+  }, [capturedPreviewUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (selectedPreviewUrl) URL.revokeObjectURL(selectedPreviewUrl);
+    };
+  }, [selectedPreviewUrl]);
+
+  const startCameraStream = async () => {
+    setCameraError(null);
+    setCameraOpen(true);
+    setCapturedBlob(null);
+    if (capturedPreviewUrl) {
+      URL.revokeObjectURL(capturedPreviewUrl);
+      setCapturedPreviewUrl(null);
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setCameraError('Camera access is not supported in this browser or requires HTTPS. Please upload a document file instead.');
+      return;
+    }
+
+    setCameraLoading(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+    } catch (err) {
+      setCameraError(formatCameraError(err));
+      stopCameraTracks();
+    } finally {
+      setCameraLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (cameraOpen && streamRef.current && videoRef.current && !capturedPreviewUrl) {
+      videoRef.current.srcObject = streamRef.current;
+    }
+  }, [cameraOpen, capturedPreviewUrl]);
+
+  const handleCloseCamera = () => {
+    stopCameraTracks();
+    setCameraOpen(false);
+    setCameraError(null);
+    setCapturedBlob(null);
+    if (capturedPreviewUrl) {
+      URL.revokeObjectURL(capturedPreviewUrl);
+      setCapturedPreviewUrl(null);
+    }
+  };
+
+  const handleCapturePhoto = () => {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas) return;
+    const width = video.videoWidth || 1280;
+    const height = video.videoHeight || 720;
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, width, height);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          setCameraError('Could not capture photo from camera feed. Please try again.');
+          return;
+        }
+        const checkFile = new File([blob], 'permission_slip_photo.jpg', { type: 'image/jpeg' });
+        const check = validateSlipFile(checkFile);
+        if (!check.valid) {
+          setCameraError(check.error);
+          return;
+        }
+        stopCameraTracks();
+        const url = URL.createObjectURL(blob);
+        setCapturedBlob(blob);
+        setCapturedPreviewUrl(url);
+      },
+      'image/jpeg',
+      0.92
+    );
+  };
+
+  const handleConfirmCapturedPhoto = () => {
+    if (!capturedBlob) return;
+    const file = new File([capturedBlob], `permission_slip_${Date.now()}.jpg`, { type: 'image/jpeg' });
+    const check = validateSlipFile(file);
+    if (!check.valid) {
+      setFeedback({ type: 'error', message: check.error });
+      return;
+    }
+    if (selectedPreviewUrl) URL.revokeObjectURL(selectedPreviewUrl);
+    setDocumentFile(file);
+    setSelectedPreviewUrl(URL.createObjectURL(file));
+    handleCloseCamera();
+    setFeedback({
+      type: 'success',
+      message: 'Photo captured and attached. Complete the details and click "Submit Permission Slip" to upload.',
+    });
+  };
+
+  const handleFileInputChange = (file) => {
+    if (!file) {
+      setDocumentFile(null);
+      if (selectedPreviewUrl) URL.revokeObjectURL(selectedPreviewUrl);
+      setSelectedPreviewUrl(null);
+      return;
+    }
+    const check = validateSlipFile(file);
+    if (!check.valid) {
+      setFeedback({ type: 'error', message: check.error });
+      setDocumentFile(null);
+      return;
+    }
+    setFeedback(null);
+    setDocumentFile(file);
+    if (selectedPreviewUrl) URL.revokeObjectURL(selectedPreviewUrl);
+    if (file.type && file.type.startsWith('image/')) {
+      setSelectedPreviewUrl(URL.createObjectURL(file));
+    } else {
+      setSelectedPreviewUrl(null);
+    }
+  };
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -84,8 +247,9 @@ export default function PermissionSlipsPage() {
     setSubmitting(true);
     setFeedback(null);
 
-    if (!documentFile) {
-      setFeedback({ type: 'error', message: 'Official signed permission document (PDF, JPG, PNG) is mandatory.' });
+    const fileCheck = validateSlipFile(documentFile);
+    if (!fileCheck.valid) {
+      setFeedback({ type: 'error', message: fileCheck.error });
       setSubmitting(false);
       return;
     }
@@ -124,6 +288,9 @@ export default function PermissionSlipsPage() {
       setIssuingAuthorityName('');
       setIssuingAuthorityDesignation('');
       setDocumentFile(null);
+      if (selectedPreviewUrl) URL.revokeObjectURL(selectedPreviewUrl);
+      setSelectedPreviewUrl(null);
+      handleCloseCamera();
       setActiveTab('list');
       fetchSlips();
     } catch (err) {
@@ -335,19 +502,141 @@ export default function PermissionSlipsPage() {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-[#111111] mb-1.5">
-                    Scanned Permission Slip Document (PDF, JPG, PNG &le; 10MB) *
+                <div className="space-y-3">
+                  <label className="block text-xs font-semibold text-[#111111]">
+                    Scanned or Photographed Permission Slip Document (PDF, JPG, PNG &le; 10MB) *
                   </label>
-                  <input
-                    type="file"
-                    required
-                    accept=".pdf,.jpg,.jpeg,.png"
-                    onChange={(e) => setDocumentFile(e.target.files[0] || null)}
-                    className="w-full bg-white/75 border border-white/95 rounded-xl p-2.5 text-xs text-[#111111] file:mr-4 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#F58220] file:text-white hover:file:bg-[#D96A0B]"
-                  />
-                  <p className="text-[11px] text-[#6B6B6B] mt-1">
-                    Upload official certified order slip. Submissions remain unverified until administrative verification.
+
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    <input
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      onChange={(e) => handleFileInputChange(e.target.files[0] || null)}
+                      className="flex-1 bg-white/75 border border-white/95 rounded-xl p-2.5 text-xs text-[#111111] file:mr-4 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#F58220] file:text-white hover:file:bg-[#D96A0B]"
+                      id="slip-file-input"
+                    />
+                    <button
+                      type="button"
+                      onClick={startCameraStream}
+                      className="px-4 py-2.5 bg-[#111111] hover:bg-[#222222] text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-2 shrink-0 shadow-xs transition cursor-pointer"
+                      id="open-camera-btn"
+                    >
+                      <svg className="w-4 h-4 text-[#F58220]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                      </svg>
+                      <span>Take Photo / Open Camera</span>
+                    </button>
+                  </div>
+
+                  {/* Live Camera Capture Workspace */}
+                  {cameraOpen && (
+                    <div className="p-4 rounded-2xl bg-[#111111] text-white space-y-3 border border-[#F58220]/40" id="camera-capture-panel">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-[#F58220]">
+                          {capturedPreviewUrl ? 'Captured Permission Slip Preview' : 'Live Camera Preview'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleCloseCamera}
+                          className="text-xs text-white/75 hover:text-white underline cursor-pointer"
+                          id="close-camera-btn"
+                        >
+                          Close Camera
+                        </button>
+                      </div>
+
+                      {cameraError ? (
+                        <div className="p-3 bg-rose-950/60 border border-rose-500/40 rounded-xl text-xs text-rose-200">
+                          {cameraError}
+                        </div>
+                      ) : capturedPreviewUrl ? (
+                        <div className="space-y-3">
+                          <img
+                            src={capturedPreviewUrl}
+                            alt="Captured permission slip preview"
+                            className="w-full max-h-72 object-contain rounded-xl border border-white/20 bg-black"
+                            id="captured-photo-preview"
+                          />
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={startCameraStream}
+                              className="px-3.5 py-2 bg-white/15 hover:bg-white/25 text-white rounded-xl text-xs font-semibold cursor-pointer"
+                              id="retake-photo-btn"
+                            >
+                              Retake Photo
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleConfirmCapturedPhoto}
+                              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+                              id="confirm-photo-btn"
+                            >
+                              Use This Photo
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {cameraLoading && (
+                            <div className="text-xs text-white/70 text-center py-4">Requesting camera permission...</div>
+                          )}
+                          <video
+                            ref={videoRef}
+                            autoPlay
+                            playsInline
+                            muted
+                            className="w-full max-h-72 rounded-xl border border-white/20 bg-black object-cover"
+                            id="camera-video-preview"
+                          />
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={handleCapturePhoto}
+                              disabled={cameraLoading}
+                              className="px-4 py-2 bg-[#F58220] hover:bg-[#D96A0B] disabled:opacity-50 text-white rounded-xl text-xs font-bold cursor-pointer"
+                              id="capture-photo-btn"
+                            >
+                              Capture Photo
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      <canvas ref={canvasRef} className="hidden" />
+                    </div>
+                  )}
+
+                  {/* Selected Document Preview */}
+                  {documentFile && !cameraOpen && (
+                    <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {selectedPreviewUrl && (
+                          <img
+                            src={selectedPreviewUrl}
+                            alt="Selected permission slip"
+                            className="w-12 h-12 rounded-lg object-cover border border-emerald-300 shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-emerald-900 truncate">{documentFile.name}</div>
+                          <div className="text-[11px] text-emerald-700">
+                            Ready for upload ({(documentFile.size / 1024).toFixed(1)} KB)
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleFileInputChange(null)}
+                        className="text-xs text-rose-700 hover:underline font-semibold shrink-0 cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
+
+                  <p className="text-[11px] text-[#6B6B6B]">
+                    Upload or photograph the official signed order slip. Submissions remain unverified until reviewed by an authorized university official.
                   </p>
                 </div>
 

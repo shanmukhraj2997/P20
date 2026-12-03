@@ -15,12 +15,12 @@ from bookings.models import (
 from bookings.serializers import (
     BookingSerializer, BookingCreateSerializer, BookingSlotSerializer,
     BookingCheckInSerializer, BookingSeriesSerializer, TimetableEntrySerializer,
-    BookingConsumableSerializer
+    TimetableEntryUpdateSerializer, BookingConsumableSerializer
 )
 from icalendar import Calendar, Event
 from resources.models import Resource, Consumable
 from availability.models import AvailabilityRule, Blackout
-from accounts.models import Notification
+from accounts.models import Notification, User
 from accounts.notifications import send_notification
 
 class ResourceAvailabilityView(APIView):
@@ -1060,20 +1060,178 @@ class BookingIcsExportView(APIView):
         response['Content-Disposition'] = f'attachment; filename="booking_{booking.id}.ics"'
         return response
 
+def is_timetable_manager(user):
+    """
+    Only platform Administrators, Facility Managers, and Superusers may import,
+    edit, cancel, or delete timetable schedules.
+    """
+    return bool(
+        user
+        and user.is_authenticated
+        and (
+            getattr(user, 'is_admin_role', False)
+            or getattr(user, 'is_facility_mgr_role', False)
+            or user.is_superuser
+        )
+    )
+
+
+def can_view_timetable(user):
+    """
+    Students, Faculty, Department Heads, Facility Managers, and Administrators
+    may view and download published timetables; Resource Custodians are excluded.
+    """
+    return bool(
+        user
+        and user.is_authenticated
+        and getattr(user, 'role', '') != User.ROLE_CUSTODIAN
+    )
+
+
+def _soft_cancel_timetable_entry(entry, actor, reason=''):
+    """
+    Atomically soft-cancels a TimetableEntry and deactivates its active booking holds
+    so historical audit records remain intact while freeing rooms under GiST constraints.
+    """
+    now = timezone.now()
+    clean_reason = (reason or '').strip() or 'Cancelled by administrator'
+    with transaction.atomic():
+        locked_entry = TimetableEntry.objects.select_for_update().get(pk=entry.pk)
+        if not locked_entry.is_active:
+            return locked_entry, 0, False
+
+        locked_entry.is_active = False
+        locked_entry.cancelled_at = now
+        locked_entry.cancelled_by = actor
+        locked_entry.cancellation_reason = clean_reason
+        locked_entry.save(
+            update_fields=[
+                'is_active', 'cancelled_at', 'cancelled_by',
+                'cancellation_reason', 'updated_at'
+            ]
+        )
+
+        active_holds = list(
+            Booking.objects.select_for_update().filter(
+                timetable_entry=locked_entry,
+                status__in=[
+                    Booking.STATUS_PENDING,
+                    Booking.STATUS_APPROVED,
+                    Booking.STATUS_CONFIRMED,
+                ],
+            )
+        )
+        released_slots_count = 0
+        for hb in active_holds:
+            hb.status = Booking.STATUS_CANCELLED
+            hb.reviewed_by = actor
+            hb.reviewed_at = now
+            hb.decision_note = f"Timetable entry cancelled: {clean_reason}"
+            hb.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'decision_note', 'updated_at'])
+            released_slots_count += hb.slots.filter(is_active=True).update(is_active=False)
+
+        return locked_entry, released_slots_count, True
+
+
+def _generate_holds_for_timetable_entry(entry, actor, row_idx=0):
+    """
+    Generates non-overlapping active Booking + BookingSlot holds across an entry's
+    semester window. Skips dates already held by the same TimetableEntry cleanly.
+    """
+    generated_count = 0
+    clashes = []
+    curr_date = entry.semester_start
+    while curr_date <= entry.semester_end:
+        if curr_date.weekday() == entry.weekday:
+            slot_start = timezone.make_aware(datetime.combine(curr_date, entry.start_time))
+            slot_end = timezone.make_aware(datetime.combine(curr_date, entry.end_time))
+            period_range = DateTimeTZRange(slot_start, slot_end)
+
+            # Deduplicate: if this TimetableEntry already holds this exact active slot, skip cleanly
+            if BookingSlot.objects.filter(
+                booking__timetable_entry=entry,
+                booking__status__in=[Booking.STATUS_APPROVED, Booking.STATUS_CONFIRMED],
+                is_active=True,
+                period=period_range,
+            ).exists():
+                curr_date += timezone.timedelta(days=1)
+                continue
+
+            blackouts = Blackout.objects.filter(
+                models.Q(resource=entry.resource) | models.Q(resource__isnull=True),
+                start_datetime__lt=slot_end,
+                end_datetime__gt=slot_start
+            )
+            if blackouts.exists():
+                b_first = blackouts.first()
+                clashes.append({
+                    "row": row_idx,
+                    "course_code": entry.course_code,
+                    "resource": entry.resource.name,
+                    "date": curr_date.isoformat(),
+                    "time": f"{entry.start_time.strftime('%H:%M')}-{entry.end_time.strftime('%H:%M')}",
+                    "clashing_with": f"Blackout: {b_first.reason}",
+                    "reason": "Overlaps with campus/resource downtime"
+                })
+                curr_date += timezone.timedelta(days=1)
+                continue
+
+            try:
+                with transaction.atomic():
+                    b = Booking.objects.create(
+                        requester=actor,
+                        resource=entry.resource,
+                        purpose=f"Timetable Hold: {entry.course_code}",
+                        status=Booking.STATUS_APPROVED,
+                        kind=Booking.KIND_TIMETABLE,
+                        timetable_entry=entry
+                    )
+                    BookingSlot.objects.create(
+                        booking=b,
+                        resource=entry.resource,
+                        period=period_range,
+                        is_active=True
+                    )
+                    generated_count += 1
+            except IntegrityError as exc:
+                cause = getattr(exc, '__cause__', None)
+                if isinstance(cause, ExclusionViolation) or (cause and getattr(cause, 'pgcode', None) == '23P01'):
+                    clashing_slot = BookingSlot.objects.filter(
+                        resource=entry.resource,
+                        is_active=True,
+                        period__overlap=period_range
+                    ).select_related('booking').first()
+                    clashing_info = f"Booking #{clashing_slot.booking_id} ({clashing_slot.booking.purpose})" if clashing_slot else "Existing reservation"
+                    clashes.append({
+                        "row": row_idx,
+                        "course_code": entry.course_code,
+                        "resource": entry.resource.name,
+                        "date": curr_date.isoformat(),
+                        "time": f"{entry.start_time.strftime('%H:%M')}-{entry.end_time.strftime('%H:%M')}",
+                        "clashing_with": clashing_info,
+                        "reason": "Overlaps with active booking slot"
+                    })
+                else:
+                    raise
+
+        curr_date += timezone.timedelta(days=1)
+    return generated_count, clashes
+
+
 class TimetableImportView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
         import csv
         import io
-        from datetime import datetime, date, time
 
-        user = request.user
-        if not (user.is_admin_role or user.is_facility_mgr_role or user.is_superuser):
-            return Response({"detail": "Only administrators and facility managers can import timetable schedules."}, status=status.HTTP_403_FORBIDDEN)
+        if not is_timetable_manager(request.user):
+            return Response(
+                {"detail": "Only administrators and facility managers can import timetable schedules."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         csv_file = request.FILES.get('file')
-        csv_text = None
         if csv_file:
             try:
                 csv_text = csv_file.read().decode('utf-8-sig')
@@ -1090,7 +1248,7 @@ class TimetableImportView(APIView):
         if not reader.fieldnames:
             return Response({"error": "empty_csv", "detail": "CSV header is empty or invalid."}, status=status.HTTP_400_BAD_REQUEST)
 
-        field_map = {fn.strip().lower(): fn for fn in reader.fieldnames}
+        field_map = {fn.strip().lower(): fn for fn in reader.fieldnames if fn}
         res_col = None
         for cand in ['resource_id', 'resource', 'resource_name', 'resource_code']:
             if cand in field_map:
@@ -1100,6 +1258,14 @@ class TimetableImportView(APIView):
             return Response({
                 "error": "missing_column",
                 "detail": "CSV must contain a 'resource_id' or 'resource_name' column."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        required_headers = ['course_code', 'weekday', 'start_time', 'end_time', 'semester_start', 'semester_end']
+        missing_headers = [h for h in required_headers if h not in field_map]
+        if missing_headers:
+            return Response({
+                "error": "missing_column",
+                "detail": f"CSV is missing required column(s): {', '.join(missing_headers)}."
             }, status=status.HTTP_400_BAD_REQUEST)
 
         weekday_names = {
@@ -1115,21 +1281,22 @@ class TimetableImportView(APIView):
         row_errors = []
         clashes = []
         created_entries_count = 0
+        duplicates_skipped = 0
         generated_bookings_count = 0
         total_rows = 0
 
         for row_idx, row in enumerate(reader, start=2):
-            total_rows += 1
-            c_code = (row.get(field_map.get('course_code', 'course_code')) or '').strip()
+            c_code = (row.get(field_map['course_code']) or '').strip()
             r_val = (row.get(res_col) or '').strip()
-            w_val = (row.get(field_map.get('weekday', 'weekday')) or '').strip().lower()
-            s_time_val = (row.get(field_map.get('start_time', 'start_time')) or '').strip()
-            e_time_val = (row.get(field_map.get('end_time', 'end_time')) or '').strip()
-            sem_start_val = (row.get(field_map.get('semester_start', 'semester_start')) or '').strip()
-            sem_end_val = (row.get(field_map.get('semester_end', 'semester_end')) or '').strip()
+            w_val = (row.get(field_map['weekday']) or '').strip().lower()
+            s_time_val = (row.get(field_map['start_time']) or '').strip()
+            e_time_val = (row.get(field_map['end_time']) or '').strip()
+            sem_start_val = (row.get(field_map['semester_start']) or '').strip()
+            sem_end_val = (row.get(field_map['semester_end']) or '').strip()
 
-            if not any([c_code, r_val, w_val, s_time_val, e_time_val]):
+            if not any([c_code, r_val, w_val, s_time_val, e_time_val, sem_start_val, sem_end_val]):
                 continue
+            total_rows += 1
 
             if not c_code:
                 row_errors.append({"row": row_idx, "course_code": "", "error": "course_code is required."})
@@ -1193,106 +1360,257 @@ class TimetableImportView(APIView):
                 row_errors.append({"row": row_idx, "course_code": c_code, "error": f"semester_start ({sem_start_val}) must be on or before semester_end ({sem_end_val})."})
                 continue
 
-            entry, _ = TimetableEntry.objects.get_or_create(
+            # Deduplicate without destroying existing active or cancelled audit records
+            existing_entry = TimetableEntry.objects.filter(
                 resource=resource_obj,
-                course_code=c_code,
+                course_code__iexact=c_code,
                 weekday=weekday_int,
                 start_time=start_t,
                 end_time=end_t,
                 semester_start=sem_start_d,
-                semester_end=sem_end_d
-            )
-            created_entries_count += 1
+                semester_end=sem_end_d,
+            ).first()
 
-            curr_date = sem_start_d
-            while curr_date <= sem_end_d:
-                if curr_date.weekday() == weekday_int:
-                    slot_start = timezone.make_aware(datetime.combine(curr_date, start_t))
-                    slot_end = timezone.make_aware(datetime.combine(curr_date, end_t))
-                    period_range = DateTimeTZRange(slot_start, slot_end)
+            if existing_entry:
+                duplicates_skipped += 1
+                if not existing_entry.is_active:
+                    # Preserve cancellation history: never re-activate or re-hold a cancelled entry
+                    continue
+                entry = existing_entry
+            else:
+                entry = TimetableEntry.objects.create(
+                    resource=resource_obj,
+                    course_code=c_code,
+                    weekday=weekday_int,
+                    start_time=start_t,
+                    end_time=end_t,
+                    semester_start=sem_start_d,
+                    semester_end=sem_end_d,
+                    is_active=True,
+                )
+                created_entries_count += 1
 
-                    blackouts = Blackout.objects.filter(
-                        models.Q(resource=resource_obj) | models.Q(resource__isnull=True),
-                        start_datetime__lt=slot_end,
-                        end_datetime__gt=slot_start
-                    )
-                    if blackouts.exists():
-                        b_first = blackouts.first()
-                        clashes.append({
-                            "row": row_idx,
-                            "course_code": c_code,
-                            "resource": resource_obj.name,
-                            "date": curr_date.isoformat(),
-                            "time": f"{start_t.strftime('%H:%M')}-{end_t.strftime('%H:%M')}",
-                            "clashing_with": f"Blackout: {b_first.reason}",
-                            "reason": "Overlaps with campus/resource downtime"
-                        })
-                        curr_date += timezone.timedelta(days=1)
-                        continue
-
-                    try:
-                        with transaction.atomic():
-                            b = Booking.objects.create(
-                                requester=request.user,
-                                resource=resource_obj,
-                                purpose=f"Timetable Hold: {c_code}",
-                                status=Booking.STATUS_APPROVED,
-                                kind=Booking.KIND_TIMETABLE,
-                                timetable_entry=entry
-                            )
-                            BookingSlot.objects.create(
-                                booking=b,
-                                resource=resource_obj,
-                                period=period_range,
-                                is_active=True
-                            )
-                            generated_bookings_count += 1
-                    except IntegrityError as exc:
-                        cause = getattr(exc, '__cause__', None)
-                        if isinstance(cause, ExclusionViolation) or (cause and getattr(cause, 'pgcode', None) == '23P01'):
-                            clashing_slot = BookingSlot.objects.filter(
-                                resource=resource_obj,
-                                is_active=True,
-                                period__overlap=period_range
-                            ).select_related('booking').first()
-                            clashing_info = f"Booking #{clashing_slot.booking_id} ({clashing_slot.booking.purpose})" if clashing_slot else "Existing reservation"
-                            clashes.append({
-                                "row": row_idx,
-                                "course_code": c_code,
-                                "resource": resource_obj.name,
-                                "date": curr_date.isoformat(),
-                                "time": f"{start_t.strftime('%H:%M')}-{end_t.strftime('%H:%M')}",
-                                "clashing_with": clashing_info,
-                                "reason": "Overlaps with active booking slot"
-                            })
-                        else:
-                            raise
-
-                curr_date += timezone.timedelta(days=1)
+            gen_count, row_clashes = _generate_holds_for_timetable_entry(entry, request.user, row_idx=row_idx)
+            generated_bookings_count += gen_count
+            clashes.extend(row_clashes)
 
         return Response({
             "success": True,
             "total_rows": total_rows,
             "entries_created": created_entries_count,
+            "duplicates_skipped": duplicates_skipped,
             "bookings_generated": generated_bookings_count,
             "clashes_count": len(clashes),
             "clashes": clashes,
             "errors_count": len(row_errors),
             "errors": row_errors,
-        }, status=status.HTTP_201_CREATED if generated_bookings_count > 0 or not row_errors else status.HTTP_200_OK)
+        }, status=status.HTTP_201_CREATED if generated_bookings_count > 0 or created_entries_count > 0 or not row_errors else status.HTTP_200_OK)
+
 
 class TimetableListView(generics.ListAPIView):
-    queryset = TimetableEntry.objects.all().select_related('resource')
+    queryset = TimetableEntry.objects.all().select_related('resource', 'cancelled_by').order_by('-is_active', 'semester_start', 'weekday', 'start_time')
     serializer_class = TimetableEntrySerializer
     permission_classes = [IsAuthenticated]
+
+    def list(self, request, *args, **kwargs):
+        if not can_view_timetable(request.user):
+            return Response(
+                {"detail": "You do not have permission to view timetable schedules."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return super().list(request, *args, **kwargs)
 
     def get_queryset(self):
         qs = super().get_queryset()
         res_id = self.request.query_params.get('resource')
         course = self.request.query_params.get('course_code')
+        include_cancelled = self.request.query_params.get('include_cancelled') in ['true', '1']
+
+        if is_timetable_manager(self.request.user):
+            if self.request.query_params.get('include_cancelled') in ['false', '0']:
+                qs = qs.filter(is_active=True)
+        else:
+            # Students and non-manager roles only see active timetable entries
+            qs = qs.filter(is_active=True)
+
         if res_id:
             qs = qs.filter(resource_id=res_id)
         if course:
             qs = qs.filter(course_code__icontains=course)
         return qs
+
+
+class TimetableDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk, *args, **kwargs):
+        if not can_view_timetable(request.user):
+            return Response(
+                {"detail": "You do not have permission to view timetable schedules."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        try:
+            entry = TimetableEntry.objects.select_related('resource', 'cancelled_by').get(pk=pk)
+        except TimetableEntry.DoesNotExist:
+            return Response({"detail": "Timetable entry not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if not is_timetable_manager(request.user) and not entry.is_active:
+            return Response({"detail": "Timetable entry not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        return Response(TimetableEntrySerializer(entry).data, status=status.HTTP_200_OK)
+
+    def patch(self, request, pk, *args, **kwargs):
+        if not is_timetable_manager(request.user):
+            return Response(
+                {"detail": "Only administrators and facility managers can edit timetable entries."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        try:
+            entry = TimetableEntry.objects.select_related('resource', 'cancelled_by').get(pk=pk)
+        except TimetableEntry.DoesNotExist:
+            return Response({"detail": "Timetable entry not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if not entry.is_active:
+            return Response(
+                {"detail": "Cannot edit a cancelled timetable entry."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = TimetableEntryUpdateSerializer(entry, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+
+        with transaction.atomic():
+            locked_entry = TimetableEntry.objects.select_for_update().get(pk=entry.pk)
+            updated_entry = serializer.save()
+
+            # Replace existing active holds for this entry and regenerate atomically
+            existing_holds = Booking.objects.select_for_update().filter(
+                timetable_entry=locked_entry,
+                status__in=[Booking.STATUS_APPROVED, Booking.STATUS_CONFIRMED],
+            )
+            for hb in existing_holds:
+                hb.status = Booking.STATUS_CANCELLED
+                hb.decision_note = "Updated via timetable schedule edit"
+                hb.save(update_fields=['status', 'decision_note', 'updated_at'])
+                hb.slots.filter(is_active=True).update(is_active=False)
+
+            gen_count, clashes = _generate_holds_for_timetable_entry(updated_entry, request.user)
+            if clashes:
+                transaction.set_rollback(True)
+                return Response({
+                    "error": "timetable_conflict",
+                    "detail": "Updated schedule overlaps with existing active bookings or blackouts.",
+                    "clashes": clashes,
+                }, status=status.HTTP_409_CONFLICT)
+
+        return Response({
+            **TimetableEntrySerializer(updated_entry).data,
+            "bookings_generated": gen_count,
+        }, status=status.HTTP_200_OK)
+
+    def put(self, request, pk, *args, **kwargs):
+        return self.patch(request, pk, *args, **kwargs)
+
+    def delete(self, request, pk, *args, **kwargs):
+        if not is_timetable_manager(request.user):
+            return Response(
+                {"detail": "Only administrators and facility managers can delete or cancel timetable entries."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        try:
+            entry = TimetableEntry.objects.get(pk=pk)
+        except TimetableEntry.DoesNotExist:
+            return Response({"detail": "Timetable entry not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        updated_entry, released_slots, changed = _soft_cancel_timetable_entry(
+            entry, request.user, reason=request.data.get('reason', 'Removed by administrator')
+        )
+        if not changed:
+            return Response(
+                {"detail": "Timetable entry is already cancelled and preserved for audit."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response({
+            "message": f"Timetable entry {updated_entry.course_code} soft-cancelled (audit record preserved) and {released_slots} room slot(s) released.",
+            "released_slots_count": released_slots,
+            "entry": TimetableEntrySerializer(updated_entry).data,
+        }, status=status.HTTP_200_OK)
+
+
+class TimetableCancelView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk, *args, **kwargs):
+        if not is_timetable_manager(request.user):
+            return Response(
+                {"detail": "Only administrators and facility managers can cancel timetable entries."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        try:
+            entry = TimetableEntry.objects.select_related('resource').get(pk=pk)
+        except TimetableEntry.DoesNotExist:
+            return Response({"detail": "Timetable entry not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        reason = request.data.get('reason', '')
+        updated_entry, released_slots, changed = _soft_cancel_timetable_entry(entry, request.user, reason=reason)
+        if not changed:
+            return Response(
+                {"detail": "Timetable entry is already cancelled."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response({
+            "message": f"Timetable entry {updated_entry.course_code} cancelled and {released_slots} slot(s) released.",
+            "released_slots_count": released_slots,
+            "entry": TimetableEntrySerializer(updated_entry).data,
+        }, status=status.HTTP_200_OK)
+
+
+class TimetableCsvExportView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, *args, **kwargs):
+        import csv
+        import io
+
+        if not can_view_timetable(request.user):
+            return Response(
+                {"detail": "You do not have permission to download timetable schedules."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        qs = TimetableEntry.objects.select_related('resource').order_by('semester_start', 'weekday', 'start_time')
+        include_cancelled = request.query_params.get('include_cancelled') in ['true', '1'] and is_timetable_manager(request.user)
+        if not include_cancelled:
+            qs = qs.filter(is_active=True)
+
+        res_id = request.query_params.get('resource')
+        course = request.query_params.get('course_code')
+        if res_id:
+            qs = qs.filter(resource_id=res_id)
+        if course:
+            qs = qs.filter(course_code__icontains=course)
+
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow([
+            'course_code', 'resource_id', 'resource_name', 'weekday',
+            'start_time', 'end_time', 'semester_start', 'semester_end', 'status'
+        ])
+        for entry in qs:
+            writer.writerow([
+                entry.course_code,
+                entry.resource_id,
+                entry.resource.name,
+                entry.get_weekday_display(),
+                entry.start_time.strftime('%H:%M'),
+                entry.end_time.strftime('%H:%M'),
+                entry.semester_start.isoformat(),
+                entry.semester_end.isoformat(),
+                'Active' if entry.is_active else 'Cancelled',
+            ])
+
+        response = HttpResponse(buffer.getvalue(), content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = 'attachment; filename="campus_timetable.csv"'
+        return response
 

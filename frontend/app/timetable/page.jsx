@@ -26,6 +26,23 @@ export default function TimetablePage() {
   const [importError, setImportError] = useState(null);
   const [importMode, setImportMode] = useState('upload'); // 'upload' or 'text'
   const [fileName, setFileName] = useState('');
+  const [downloadingCsv, setDownloadingCsv] = useState(false);
+
+  // Admin Edit / Soft-Cancel Modal State
+  const [editingEntry, setEditingEntry] = useState(null);
+  const [editCourseCode, setEditCourseCode] = useState('');
+  const [editWeekday, setEditWeekday] = useState(0);
+  const [editStartTime, setEditStartTime] = useState('');
+  const [editEndTime, setEditEndTime] = useState('');
+  const [editSemStart, setEditSemStart] = useState('');
+  const [editSemEnd, setEditSemEnd] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState(null);
+
+  const [cancellingEntry, setCancellingEntry] = useState(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelSubmitting, setCancelSubmitting] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState(null);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -83,6 +100,82 @@ MEC105,1,Friday,10:00,12:00,2026-08-01,2026-12-15`;
     document.body.removeChild(a);
   };
 
+  const handleExportCsv = async () => {
+    setDownloadingCsv(true);
+    try {
+      const blob = await api.timetable.exportCsv();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'campus_timetable.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setActionFeedback({ type: 'error', message: err.message || 'Failed to download timetable CSV.' });
+    } finally {
+      setDownloadingCsv(false);
+    }
+  };
+
+  const openEditModal = (entry) => {
+    setEditingEntry(entry);
+    setEditCourseCode(entry.course_code);
+    setEditWeekday(entry.weekday);
+    setEditStartTime(entry.start_time.slice(0, 5));
+    setEditEndTime(entry.end_time.slice(0, 5));
+    setEditSemStart(entry.semester_start);
+    setEditSemEnd(entry.semester_end);
+    setEditError(null);
+  };
+
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    if (!editingEntry) return;
+    setEditSaving(true);
+    setEditError(null);
+    setActionFeedback(null);
+    try {
+      await api.timetable.update(editingEntry.id, {
+        course_code: editCourseCode.trim(),
+        weekday: Number(editWeekday),
+        start_time: editStartTime,
+        end_time: editEndTime,
+        semester_start: editSemStart,
+        semester_end: editSemEnd,
+      });
+      setActionFeedback({ type: 'success', message: `Timetable entry ${editCourseCode.trim()} updated successfully.` });
+      setEditingEntry(null);
+      fetchSchedules();
+    } catch (err) {
+      setEditError(err.message || 'Failed to update timetable entry.');
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const handleCancelSubmit = async (e) => {
+    e.preventDefault();
+    if (!cancellingEntry) return;
+    setCancelSubmitting(true);
+    setActionFeedback(null);
+    try {
+      const resp = await api.timetable.cancel(cancellingEntry.id, cancelReason.trim());
+      setActionFeedback({
+        type: 'success',
+        message: resp.message || `Timetable entry ${cancellingEntry.course_code} cancelled and room slots released.`,
+      });
+      setCancellingEntry(null);
+      setCancelReason('');
+      fetchSchedules();
+    } catch (err) {
+      setActionFeedback({ type: 'error', message: err.message || 'Failed to cancel timetable entry.' });
+    } finally {
+      setCancelSubmitting(false);
+    }
+  };
+
   const handleImportSubmit = async (e) => {
     e.preventDefault();
     if (!csvText.trim()) {
@@ -132,7 +225,20 @@ MEC105,1,Friday,10:00,12:00,2026-08-01,2026-12-15`;
               </p>
             </div>
 
-            <div className="flex items-center space-x-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {!isCustodian && (
+                <button
+                  onClick={handleExportCsv}
+                  disabled={downloadingCsv}
+                  className="px-3.5 py-2 bg-[#F58220] hover:bg-[#D96A0B] disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition-all flex items-center space-x-1.5 shadow-xs cursor-pointer"
+                  id="download-timetable-csv-btn"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  </svg>
+                  <span>{downloadingCsv ? 'Downloading...' : 'Download Timetable CSV'}</span>
+                </button>
+              )}
               {isAdminOrFacilityMgr ? (
                 <button
                   onClick={handleSampleDownload}
@@ -151,6 +257,21 @@ MEC105,1,Friday,10:00,12:00,2026-08-01,2026-12-15`;
               )}
             </div>
           </div>
+
+          {actionFeedback && (
+            <div
+              className={`p-4 rounded-2xl border text-xs font-semibold flex items-center justify-between ${
+                actionFeedback.type === 'success'
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                  : 'bg-rose-50 border-rose-300 text-rose-800'
+              }`}
+            >
+              <span>{actionFeedback.message}</span>
+              <button onClick={() => setActionFeedback(null)} className="underline ml-4 cursor-pointer">
+                Dismiss
+              </button>
+            </div>
+          )}
 
           {isCustodian ? (
             <div className="glass-panel rounded-3xl p-8 text-center space-y-3">
@@ -251,7 +372,7 @@ MEC105,1,Friday,10:00,12:00,2026-08-01,2026-12-15`;
                 {/* Import Results Summary */}
                 {importResult && (
                   <div className="mt-4 pt-4 border-t border-[#E5E5E5] space-y-4">
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                       <div className="p-3 bg-[#F5F5F5] rounded-xl border border-[#E5E5E5] text-center">
                         <div className="text-[11px] text-[#6B6B6B] font-medium">Processed Rows</div>
                         <div className="text-xl font-bold text-[#111111]">{importResult.total_rows || 0}</div>
@@ -259,6 +380,10 @@ MEC105,1,Friday,10:00,12:00,2026-08-01,2026-12-15`;
                       <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-center">
                         <div className="text-[11px] text-emerald-700 font-medium">Entries Created</div>
                         <div className="text-xl font-bold text-emerald-700">{importResult.entries_created || 0}</div>
+                      </div>
+                      <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-center">
+                        <div className="text-[11px] text-slate-600 font-medium">Duplicates Skipped</div>
+                        <div className="text-xl font-bold text-slate-700">{importResult.duplicates_skipped || 0}</div>
                       </div>
                       <div className="p-3 bg-[#FFF3E6] rounded-xl border border-[#F58220]/30 text-center">
                         <div className="text-[11px] text-[#D96A0B] font-medium">Bookings Generated</div>
@@ -366,49 +491,252 @@ MEC105,1,Friday,10:00,12:00,2026-08-01,2026-12-15`;
                   />
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {schedules.map((s) => (
-                      <div key={s.id} className="p-4 bg-[#F5F5F5] rounded-xl border border-[#E5E5E5] space-y-2 hover:border-[#F58220] transition-all">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-[#D96A0B] bg-[#FFF3E6] px-2.5 py-0.5 rounded-md border border-[#F58220]/30">
-                            {s.course_code}
-                          </span>
-                          <span className="text-[11px] font-semibold text-[#6B6B6B]">
-                            {s.weekday_display}
-                          </span>
-                        </div>
+                    {schedules.map((s) => {
+                      const isEntryActive = s.is_active !== false;
+                      return (
+                        <div
+                          key={s.id}
+                          className={`p-4 rounded-xl border space-y-2 transition-all ${
+                            isEntryActive
+                              ? 'bg-[#F5F5F5] border-[#E5E5E5] hover:border-[#F58220]'
+                              : 'bg-rose-50/50 border-rose-200 opacity-85'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-[#D96A0B] bg-[#FFF3E6] px-2.5 py-0.5 rounded-md border border-[#F58220]/30">
+                              {s.course_code}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {!isEntryActive && (
+                                <span className="text-[10px] font-bold uppercase text-rose-700 bg-rose-100 border border-rose-300 px-2 py-0.5 rounded-md">
+                                  Cancelled
+                                </span>
+                              )}
+                              <span className="text-[11px] font-semibold text-[#6B6B6B]">
+                                {s.weekday_display}
+                              </span>
+                            </div>
+                          </div>
 
-                        <div className="text-xs font-bold text-[#111111] truncate">
-                          {s.resource_name}
-                        </div>
+                          <div className="text-xs font-bold text-[#111111] truncate">
+                            {s.resource_name}
+                          </div>
 
-                        <div className="flex items-center space-x-1.5 text-xs text-[#6B6B6B] font-mono">
-                          <svg className="w-3.5 h-3.5 text-[#6B6B6B] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                          </svg>
-                          <span>{s.start_time.slice(0, 5)} - {s.end_time.slice(0, 5)}</span>
-                        </div>
+                          <div className="flex items-center space-x-1.5 text-xs text-[#6B6B6B] font-mono">
+                            <svg className="w-3.5 h-3.5 text-[#6B6B6B] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <span>{s.start_time.slice(0, 5)} - {s.end_time.slice(0, 5)}</span>
+                          </div>
 
-                        <div className="text-[11px] text-[#6B6B6B]">
-                          Semester: {s.semester_start} &rarr; {s.semester_end}
-                        </div>
+                          <div className="text-[11px] text-[#6B6B6B]">
+                            Semester: {s.semester_start} &rarr; {s.semester_end}
+                          </div>
 
-                        <div className="pt-2 border-t border-[#E5E5E5] flex items-center justify-between">
-                          <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                            {s.held_bookings_count} slots held
-                          </span>
-                          <Link
-                            href={`/resources/${s.resource}/availability`}
-                            className="text-xs font-bold text-[#F58220] hover:text-[#D96A0B] underline"
-                          >
-                            View Calendar &rarr;
-                          </Link>
+                          {!isEntryActive && s.cancellation_reason && (
+                            <div className="text-[11px] text-rose-800 bg-rose-100/60 border border-rose-200 rounded-lg px-2.5 py-1">
+                              Audit Reason: {s.cancellation_reason}
+                            </div>
+                          )}
+
+                          <div className="pt-2 border-t border-[#E5E5E5] flex flex-wrap items-center justify-between gap-2">
+                            <span
+                              className={`text-[11px] font-medium px-2 py-0.5 rounded border ${
+                                isEntryActive
+                                  ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                                  : 'text-rose-700 bg-rose-50 border-rose-200'
+                              }`}
+                            >
+                              {isEntryActive ? `${s.held_bookings_count} slots held` : 'Slots released'}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              {isAdminOrFacilityMgr && isEntryActive && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditModal(s)}
+                                    className="text-[11px] font-semibold text-[#111111] hover:text-[#F58220] px-2 py-0.5 rounded border border-black/15 bg-white cursor-pointer"
+                                    id={`edit-timetable-${s.id}`}
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCancellingEntry(s);
+                                      setCancelReason('');
+                                    }}
+                                    className="text-[11px] font-semibold text-rose-700 hover:text-white hover:bg-rose-600 px-2 py-0.5 rounded border border-rose-300 bg-rose-50 transition cursor-pointer"
+                                    id={`cancel-timetable-${s.id}`}
+                                  >
+                                    Cancel Class
+                                  </button>
+                                </>
+                              )}
+                              <Link
+                                href={`/resources/${s.resource}/availability`}
+                                className="text-xs font-bold text-[#F58220] hover:text-[#D96A0B] underline"
+                              >
+                                View Calendar &rarr;
+                              </Link>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
             </>
+          )}
+
+          {/* Admin Edit Timetable Entry Modal */}
+          {editingEntry && (
+            <div className="fixed inset-0 z-50 bg-[#111111]/60 backdrop-blur-md flex items-center justify-center p-4">
+              <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-black/10">
+                <h3 className="text-base font-bold text-[#111111]">
+                  Edit Timetable Entry ({editingEntry.course_code})
+                </h3>
+                {editError && (
+                  <div className="p-3 bg-rose-50 border border-rose-300 rounded-xl text-xs text-rose-800">
+                    {editError}
+                  </div>
+                )}
+                <form onSubmit={handleEditSubmit} className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#111111] mb-1">Course Code</label>
+                    <input
+                      type="text"
+                      required
+                      value={editCourseCode}
+                      onChange={(e) => setEditCourseCode(e.target.value)}
+                      className="w-full border border-black/15 rounded-xl px-3 py-2 text-xs text-[#111111]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#111111] mb-1">Weekday</label>
+                    <select
+                      value={editWeekday}
+                      onChange={(e) => setEditWeekday(Number(e.target.value))}
+                      className="w-full border border-black/15 rounded-xl px-3 py-2 text-xs text-[#111111]"
+                    >
+                      <option value={0}>Monday</option>
+                      <option value={1}>Tuesday</option>
+                      <option value={2}>Wednesday</option>
+                      <option value={3}>Thursday</option>
+                      <option value={4}>Friday</option>
+                      <option value={5}>Saturday</option>
+                      <option value={6}>Sunday</option>
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#111111] mb-1">Start Time</label>
+                      <input
+                        type="time"
+                        required
+                        value={editStartTime}
+                        onChange={(e) => setEditStartTime(e.target.value)}
+                        className="w-full border border-black/15 rounded-xl px-3 py-2 text-xs text-[#111111]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#111111] mb-1">End Time</label>
+                      <input
+                        type="time"
+                        required
+                        value={editEndTime}
+                        onChange={(e) => setEditEndTime(e.target.value)}
+                        className="w-full border border-black/15 rounded-xl px-3 py-2 text-xs text-[#111111]"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#111111] mb-1">Semester Start</label>
+                      <input
+                        type="date"
+                        required
+                        value={editSemStart}
+                        onChange={(e) => setEditSemStart(e.target.value)}
+                        className="w-full border border-black/15 rounded-xl px-3 py-2 text-xs text-[#111111]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#111111] mb-1">Semester End</label>
+                      <input
+                        type="date"
+                        required
+                        value={editSemEnd}
+                        onChange={(e) => setEditSemEnd(e.target.value)}
+                        className="w-full border border-black/15 rounded-xl px-3 py-2 text-xs text-[#111111]"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingEntry(null)}
+                      className="px-4 py-2 border border-black/15 rounded-xl text-xs font-semibold text-[#111111] cursor-pointer"
+                    >
+                      Close
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={editSaving}
+                      className="px-4 py-2 bg-[#F58220] hover:bg-[#D96A0B] text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {editSaving ? 'Saving...' : 'Save Changes'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* Admin Soft-Cancel Timetable Entry Modal */}
+          {cancellingEntry && (
+            <div className="fixed inset-0 z-50 bg-[#111111]/60 backdrop-blur-md flex items-center justify-center p-4">
+              <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-black/10">
+                <h3 className="text-base font-bold text-rose-700">
+                  Cancel Timetable Class ({cancellingEntry.course_code})
+                </h3>
+                <p className="text-xs text-[#6B6B6B]">
+                  This preserves the historical timetable record as Cancelled and releases its classroom holds ({cancellingEntry.resource_name}) so others can book the time.
+                </p>
+                <form onSubmit={handleCancelSubmit} className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#111111] mb-1">
+                      Cancellation Reason
+                    </label>
+                    <textarea
+                      rows={2}
+                      placeholder="e.g. Lab shifted to Block C / Class rescheduled"
+                      value={cancelReason}
+                      onChange={(e) => setCancelReason(e.target.value)}
+                      className="w-full border border-black/15 rounded-xl p-2.5 text-xs text-[#111111]"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setCancellingEntry(null)}
+                      className="px-4 py-2 border border-black/15 rounded-xl text-xs font-semibold text-[#111111] cursor-pointer"
+                    >
+                      Keep Active
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={cancelSubmitting}
+                      className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+                      id="confirm-cancel-timetable-btn"
+                    >
+                      {cancelSubmitting ? 'Cancelling...' : 'Confirm Cancellation'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
           )}
         </main>
       </div>

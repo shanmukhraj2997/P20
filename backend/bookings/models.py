@@ -87,6 +87,28 @@ class TimetableEntry(models.Model):
     end_time = models.TimeField(help_text="Class end time.")
     semester_start = models.DateField(help_text="Start date of academic semester.")
     semester_end = models.DateField(help_text="End date of academic semester.")
+    is_active = models.BooleanField(
+        default=True,
+        help_text="Whether this timetable entry is currently active (false when soft-cancelled)."
+    )
+    cancelled_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Timestamp when this timetable schedule entry was cancelled."
+    )
+    cancelled_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='cancelled_timetable_entries',
+        help_text="Administrator who cancelled this timetable entry."
+    )
+    cancellation_reason = models.TextField(
+        blank=True,
+        default='',
+        help_text="Audit reason recorded upon timetable cancellation."
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

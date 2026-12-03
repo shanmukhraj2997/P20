@@ -9,8 +9,12 @@ from bookings.models import Booking
 def validate_slip_document(file_obj):
     """
     Validates uploaded permission slip documents.
-    Enforces maximum 10MB size and allowed file extensions (PDF, JPG, PNG).
+    Enforces non-empty file, maximum 10MB size, allowed file extensions (PDF, JPG, PNG),
+    and matching MIME type when provided by the client.
     """
+    if not file_obj or getattr(file_obj, 'size', 0) <= 0:
+        raise ValidationError("Uploaded document cannot be empty.")
+
     max_size = 10 * 1024 * 1024  # 10MB
     if file_obj.size > max_size:
         raise ValidationError("File size exceeds maximum permitted limit of 10MB.")
@@ -19,6 +23,20 @@ def validate_slip_document(file_obj):
     ext = os.path.splitext(file_obj.name)[1].lower()
     if ext not in valid_extensions:
         raise ValidationError(f"Unsupported file format '{ext}'. Allowed formats: PDF, JPG, PNG.")
+
+    content_type = getattr(file_obj, 'content_type', None)
+    if content_type:
+        allowed_mimes = {
+            'application/pdf',
+            'image/jpeg',
+            'image/jpg',
+            'image/png',
+            'application/octet-stream',
+        }
+        if content_type.lower() not in allowed_mimes:
+            raise ValidationError(
+                f"Unsupported file content type '{content_type}'. Allowed formats: PDF, JPG, PNG."
+            )
 
 class PermissionSlip(models.Model):
     STATUS_SUBMITTED = 'submitted'

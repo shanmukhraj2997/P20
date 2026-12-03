@@ -4,7 +4,8 @@ from bookings.views import (
     BookingManageListView, BookingCheckInView, BookingCheckOutView,
     CheckInDashboardView, BookingApproveView, BookingRejectView,
     UserBookingsIcsExportView, BookingIcsExportView,
-    TimetableImportView, TimetableListView
+    TimetableImportView, TimetableListView, TimetableDetailView,
+    TimetableCancelView, TimetableCsvExportView
 )
 from bookings.analytics_views import (
     AnalyticsDashboardView, BookingsCsvExportView, UsageCsvExportView
@@ -16,6 +17,9 @@ urlpatterns = [
     path('manage/', BookingManageListView.as_view(), name='booking-manage-list'),
     path('check-in-dashboard/', CheckInDashboardView.as_view(), name='booking-check-in-dashboard'),
     path('timetable/import/', TimetableImportView.as_view(), name='timetable-import'),
+    path('timetable/export-csv/', TimetableCsvExportView.as_view(), name='timetable-export-csv'),
+    path('timetable/<int:pk>/cancel/', TimetableCancelView.as_view(), name='timetable-cancel'),
+    path('timetable/<int:pk>/', TimetableDetailView.as_view(), name='timetable-detail'),
     path('timetable/', TimetableListView.as_view(), name='timetable-list'),
     path('analytics/dashboard/', AnalyticsDashboardView.as_view(), name='booking-analytics-dashboard'),
     path('reports/bookings/export-csv/', BookingsCsvExportView.as_view(), name='booking-reports-bookings-csv'),

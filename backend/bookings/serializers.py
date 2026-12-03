@@ -299,16 +299,54 @@ class BookingSeriesSerializer(serializers.ModelSerializer):
 class TimetableEntrySerializer(serializers.ModelSerializer):
     resource_name = serializers.CharField(source='resource.name', read_only=True)
     weekday_display = serializers.CharField(source='get_weekday_display', read_only=True)
-    held_bookings_count = serializers.IntegerField(source='held_bookings.count', read_only=True)
+    held_bookings_count = serializers.SerializerMethodField()
+    cancelled_by_name = serializers.SerializerMethodField()
 
     class Meta:
         model = TimetableEntry
         fields = [
             'id', 'resource', 'resource_name', 'course_code',
             'weekday', 'weekday_display', 'start_time', 'end_time',
-            'semester_start', 'semester_end', 'held_bookings_count',
+            'semester_start', 'semester_end', 'is_active',
+            'cancelled_at', 'cancelled_by', 'cancelled_by_name',
+            'cancellation_reason', 'held_bookings_count',
             'created_at', 'updated_at'
         ]
+        read_only_fields = [
+            'id', 'is_active', 'cancelled_at', 'cancelled_by',
+            'cancelled_by_name', 'cancellation_reason', 'created_at', 'updated_at'
+        ]
+
+    def get_held_bookings_count(self, obj):
+        return obj.held_bookings.filter(
+            status__in=[Booking.STATUS_APPROVED, Booking.STATUS_CONFIRMED],
+            slots__is_active=True,
+        ).distinct().count()
+
+    def get_cancelled_by_name(self, obj):
+        if obj.cancelled_by:
+            return obj.cancelled_by.get_full_name() or obj.cancelled_by.username
+        return None
+
+
+class TimetableEntryUpdateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TimetableEntry
+        fields = [
+            'resource', 'course_code', 'weekday',
+            'start_time', 'end_time', 'semester_start', 'semester_end'
+        ]
+
+    def validate(self, attrs):
+        start_time = attrs.get('start_time', getattr(self.instance, 'start_time', None))
+        end_time = attrs.get('end_time', getattr(self.instance, 'end_time', None))
+        sem_start = attrs.get('semester_start', getattr(self.instance, 'semester_start', None))
+        sem_end = attrs.get('semester_end', getattr(self.instance, 'semester_end', None))
+        if start_time and end_time and start_time >= end_time:
+            raise serializers.ValidationError({"end_time": "end_time must be strictly after start_time."})
+        if sem_start and sem_end and sem_start > sem_end:
+            raise serializers.ValidationError({"semester_end": "semester_end must be on or after semester_start."})
+        return attrs
 
 class BookingCheckInSerializer(serializers.Serializer):
     resource_id = serializers.IntegerField(required=False, allow_null=True)
