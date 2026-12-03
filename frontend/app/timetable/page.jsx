@@ -33,6 +33,7 @@ export default function TimetablePage() {
     }
   }, [user, authLoading, router]);
 
+  const isCustodian = user && user.role === 'custodian';
   const isAdminOrFacilityMgr = user && (user.role === 'admin' || user.role === 'facility_mgr' || user.is_superuser);
 
   const fetchSchedules = useCallback(async () => {
@@ -49,12 +50,12 @@ export default function TimetablePage() {
   }, []);
 
   useEffect(() => {
-    if (user && isAdminOrFacilityMgr) {
+    if (user && !isCustodian) {
       fetchSchedules();
-    } else if (user && !isAdminOrFacilityMgr) {
+    } else if (user && isCustodian) {
       setLoading(false);
     }
-  }, [user, isAdminOrFacilityMgr, fetchSchedules]);
+  }, [user, isCustodian, fetchSchedules]);
 
   const handleFileUpload = (e) => {
     const file = e.target.files?.[0];
@@ -132,32 +133,39 @@ MEC105,1,Friday,10:00,12:00,2026-08-01,2026-12-15`;
             </div>
 
             <div className="flex items-center space-x-2">
-              <button
-                onClick={handleSampleDownload}
-                className="px-3.5 py-2 bg-[#222222] hover:bg-[#2d2d2d] text-white border border-[#333333] rounded-xl text-xs font-semibold transition-all flex items-center space-x-1.5 shadow-xs"
-                id="download-sample-csv-btn"
-              >
-                <svg className="w-4 h-4 text-[#F58220]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
-                <span>Sample CSV Template</span>
-              </button>
+              {isAdminOrFacilityMgr ? (
+                <button
+                  onClick={handleSampleDownload}
+                  className="px-3.5 py-2 bg-[#222222] hover:bg-[#2d2d2d] text-white border border-[#333333] rounded-xl text-xs font-semibold transition-all flex items-center space-x-1.5 shadow-xs cursor-pointer"
+                  id="download-sample-csv-btn"
+                >
+                  <svg className="w-4 h-4 text-[#F58220]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  </svg>
+                  <span>Sample CSV Template</span>
+                </button>
+              ) : (
+                <span className="text-xs font-semibold text-white/80 bg-white/10 border border-white/20 px-3 py-1.5 rounded-xl">
+                  Read-Only Schedule View
+                </span>
+              )}
             </div>
           </div>
 
-          {!isAdminOrFacilityMgr ? (
+          {isCustodian ? (
             <div className="glass-panel rounded-3xl p-8 text-center space-y-3">
               <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-700 flex items-center justify-center mx-auto text-xl font-bold border border-amber-200">
                 !
               </div>
-              <h3 className="text-base font-bold text-[#111111]">Administrator Access Required</h3>
+              <h3 className="text-base font-bold text-[#111111]">Role Restricted</h3>
               <p className="text-xs text-[#6B6B6B] max-w-md mx-auto">
-                Timetable CSV schedule import is restricted to platform Administrators and Facility Managers. Please sign in with an administrative account to manage course allocations.
+                Academic timetable schedule views are available to Students, Faculty, Department Heads, Facility Managers, and Administrators.
               </p>
             </div>
           ) : (
             <>
-              {/* CSV Upload / Input Card */}
+              {/* CSV Upload / Input Card (Admin & Facility Manager Only) */}
+              {isAdminOrFacilityMgr && (
               <div className="glass-panel rounded-3xl p-6 space-y-4">
                 <div className="flex items-center justify-between border-b border-[#E5E5E5] pb-3">
                   <div>
@@ -326,6 +334,7 @@ MEC105,1,Friday,10:00,12:00,2026-08-01,2026-12-15`;
                   </div>
                 )}
               </div>
+              )}
 
               {/* Existing Timetable Schedules List */}
               <div className="glass-panel rounded-3xl p-6 space-y-4">
@@ -347,7 +356,14 @@ MEC105,1,Friday,10:00,12:00,2026-08-01,2026-12-15`;
                 ) : error ? (
                   <ErrorState error={error} onRetry={fetchSchedules} />
                 ) : schedules.length === 0 ? (
-                  <EmptyState title="No Timetable Schedules Found" message="No timetable schedules have been imported yet. Use the CSV importer above to register course allocations." />
+                  <EmptyState
+                    title="No Timetable Schedules Found"
+                    message={
+                      isAdminOrFacilityMgr
+                        ? 'No timetable schedules have been imported yet. Use the CSV importer above to register course allocations.'
+                        : 'No timetable schedules have been published yet.'
+                    }
+                  />
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {schedules.map((s) => (

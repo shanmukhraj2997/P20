@@ -1,0 +1,7 @@
+course_code,resource_id,weekday,start_time,end_time,semester_start,semester_end
+CSE301,6,Monday,09:00,11:00,2026-12-01,2027-01-31
+AI402,1,Tuesday,10:00,12:00,2026-12-01,2027-01-31
+ROB205,8,Wednesday,14:00,16:00,2026-12-01,2027-01-31
+ECE202,2,Thursday,09:00,11:00,2026-12-01,2027-01-31
+PHY310,3,Friday,11:00,13:00,2026-12-01,2027-01-31
+MGT104,4,Saturday,10:00,12:00,2026-12-01,2027-01-31
