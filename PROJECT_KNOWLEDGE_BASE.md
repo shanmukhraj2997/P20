@@ -28,7 +28,7 @@ Modern university campuses suffer from fragmented, manual, or poorly synchronize
 ### 1.3 Main Objectives & Expected Outcomes
 - **Mathematical Double-Booking Prevention:** Guarantee zero overlapping bookings for any physical resource via PostgreSQL GiST range exclusion constraints (`EXCLUDE USING gist`) evaluated at the database kernel level.
 - **Role-Based Campus Portal:** Provide a single unified interface with strict role-based access control (RBAC) across 6 institutional user personas.
-- **Autonomous Lifecycle Automation:** Implement background workers (Celery + Celery Beat) to automatically release bookings whose holders fail to check in within a configurable grace window (default: 30 minutes).
+- **Autonomous Lifecycle Automation:** Implement background workers (Celery + Celery Beat) to automatically release bookings whose holders fail to check in within a configurable grace window (default: 15 minutes).
 - **Physical QR Check-In:** Equip resource custodians and room entrances with cryptographic UUID-encoded QR verification tokens.
 - **Institutional Analytics:** Provide real-time data on resource utilization %, peak hours, weekday intensity, and CSV reporting for departmental audit and budget planning.
 
@@ -588,7 +588,7 @@ erDiagram
 ## 10. Docker and Development Environment
 
 ### 10.1 Multi-Container Stack (`docker-compose.yml`)
-The repository contains a production-grade 5-service orchestration in [docker-compose.yml](file:///d:/Django%20Rpl/docker-compose.yml):
+The repository contains a production-grade 6-service orchestration in [docker-compose.yml](file:///d:/Django%20Rpl/docker-compose.yml):
 
 ```text
 ┌───────────────────────────────────────────────────────────┐
@@ -600,6 +600,7 @@ The repository contains a production-grade 5-service orchestration in [docker-co
 │ redis        │ redis:7-alpine   │ 6379:6379    │ red_data │
 │ backend      │ python:3.13-slim │ 8000:8000    │ (code)   │
 │ celery       │ python:3.13-slim │ (internal)   │ (code)   │
+│ celery-beat  │ python:3.13-slim │ (internal)   │ (code)   │
 │ frontend     │ node:20-alpine   │ 3000:3000    │ (build)  │
 └──────────────┴──────────────────┴──────────────┴──────────┘
 ```
@@ -618,7 +619,7 @@ Configured in [.github/workflows/ci.yml](file:///d:/Django%20Rpl/.github/workflo
    - Boots service containers: `postgres:16-alpine` and `redis:7-alpine`.
    - Enables `btree_gist` extension via `psql`.
    - Checks migrations with `makemigrations --check`.
-   - Executes full 113-test Django test suite across all 5 applications: `accounts`, `resources`, `bookings`, `availability`, and `config`.
+   - Executes the full Django test suite (`122` tests across `accounts`, `resources`, `availability`, `bookings`, `permissionslips`, and `config`).
 2. **Job 2: `frontend-pipeline` (Ubuntu Latest)**
    - Boots Node.js 20 environment.
    - Executes `npm ci`, runs ESLint, runs `npm test` (6 form validation tests), and executes production build `npm run build`.
@@ -729,7 +730,7 @@ Or in separate terminals:
 | `POSTGRES_PORT` | PostgreSQL TCP port (`5432` or custom `5433`) | Yes (local/Docker)| Root `.env` / Docker |
 | `REDIS_URL` | Redis server URL for Celery broker | No (default: local)| Root `.env` / Docker |
 | `CELERY_TASK_ALWAYS_EAGER` | Runs Celery tasks synchronously in-process (Render free tier) | No (default: False)| Root `.env` / Render Env |
-| `CHECKIN_GRACE_PERIOD_MINUTES`| Grace window in minutes before unconfirmed booking is no-show | No (default: 30) | Root `.env` |
+| `CHECKIN_GRACE_PERIOD_MINUTES`| Grace window in minutes before unconfirmed booking is no-show | No (default: 15) | Root `.env` / Docker |
 | `CORS_ALLOWED_ORIGINS` | Permitted cross-origin frontend client URLs | No (defaults set) | Root `.env` |
 | `NEXT_PUBLIC_API_BASE_URL` | Base URL used by Next.js client to call DRF endpoints | Yes (in frontend) | `frontend/.env.local` / Vercel |
 
@@ -741,29 +742,12 @@ Or in separate terminals:
 ## 14. Testing and Quality Assurance
 
 ### 14.1 Test Suites Overview
-The platform contains **119 automated tests** (113 backend + 6 frontend):
-
-```text
-┌────────────────────────────────────────────────────────┐
-│               Test Coverage Breakdown                  │
-├─────────────────────────┬──────────────┬───────────────┤
-│ Test Suite              │ Test Count   │ Status        │
-├─────────────────────────┼──────────────┼───────────────┤
-│ accounts (Auth & RBAC)  │ 11 tests     │ Verified Pass │
-│ resources (Catalogue)   │ 18 tests     │ Verified Pass │
-│ availability (Rules)    │ 12 tests     │ Verified Pass │
-│ bookings (GiST Engine)  │ 65 tests     │ Verified Pass │
-│ config (Health & Root)  │ 7 tests      │ Verified Pass │
-│ frontend (Validation)   │ 6 tests      │ Verified Pass │
-├─────────────────────────┼──────────────┼───────────────┤
-│ Total Automated Tests   │ 119 tests    │ 100% Passing  │
-└─────────────────────────┴──────────────┴───────────────┘
-```
+The platform contains **128 automated tests** (122 Django backend tests across `accounts`, `resources`, `availability`, `bookings`, `permissionslips`, and `config` + 6 frontend validation tests):
 
 ### 14.2 Executing Tests
 - **Backend Test Suite:**
   ```powershell
-  python backend/manage.py test accounts resources bookings availability config
+  python backend/manage.py test
   ```
 - **Frontend Test Suite:**
   ```powershell
@@ -790,8 +774,8 @@ The platform contains **119 automated tests** (113 backend + 6 frontend):
 
 1. **Local PostgreSQL Port Configuration:**
    - Some local development environments run PostgreSQL on port `5433` while Docker and CI expect `5432`. Ensure `POSTGRES_PORT` in `.env` matches your active local instance.
-2. **Celery Worker on Free Tier Render:**
-   - Free tier Render web services do not support background worker processes or persistent background daemons. As a verified architectural workaround, `CELERY_TASK_ALWAYS_EAGER = True` is supported, allowing tasks to execute synchronously without a standalone worker.
+2. **Celery Worker & Beat on Free Tier Render:**
+   - Free tier Render web services do not support background worker processes, Redis, or persistent Celery Beat daemons. While `CELERY_TASK_ALWAYS_EAGER = True` runs manually triggered tasks synchronously in-process, **periodic automatic no-show detection requires running both `celery -A config worker` and `celery -A config beat` alongside Redis** (as configured in `docker-compose.yml`). For standalone local or server deployments, schedule `python backend/manage.py process_no_shows` every minute or deploy dedicated Redis + Celery Worker + Celery Beat services.
 3. **Email Backend in Development:**
    - In development (`DEBUG=True`), emails are logged to the console via `django.core.mail.backends.console.EmailBackend`. To send real emails in production, configure valid SMTP credentials (`EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD`).
 4. **Celery Windows Worker Compatibility:**

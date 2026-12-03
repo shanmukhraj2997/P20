@@ -261,14 +261,14 @@ class Booking(models.Model):
         """
         Returns (window_start, window_end, slot_start, slot_end).
         Check-in opens 15 minutes before slot start, and closes at grace period
-        (default 30 mins) after start time (or earlier if the slot ends before then).
+        (default 15 mins) after start time (or earlier if the slot ends before then).
         """
         slot = self.get_primary_slot()
         if not slot or not slot.period or not slot.period.lower:
             return None, None, None, None
         slot_start = slot.period.lower
         slot_end = slot.period.upper
-        grace_minutes = getattr(settings, 'CHECKIN_GRACE_PERIOD_MINUTES', 30)
+        grace_minutes = getattr(settings, 'CHECKIN_GRACE_PERIOD_MINUTES', 15)
         window_start = slot_start - timezone.timedelta(minutes=15)
         window_end = min(slot_start + timezone.timedelta(minutes=grace_minutes), slot_end)
         return window_start, window_end, slot_start, slot_end

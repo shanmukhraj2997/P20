@@ -2602,6 +2602,424 @@ class AnalyticsAndReportingPhase6Tests(TestCase):
         self.assertEqual(resp_student.status_code, status.HTTP_403_FORBIDDEN)
 
 
+class AutomaticNoShowReleaseTests(TransactionTestCase):
+    """
+    Comprehensive tests for Automatic No-Show Detection and Resource Release (P20):
+    1. Booking has not started: No release.
+    2. Booking has started but grace period has not expired: No release.
+    3. Booking has exceeded default 15m grace period without Check-In: Auto-released.
+    4. Booking has successfully checked in: Never automatically released.
+    5. Booking has already been cancelled: No additional processing.
+    6. Booking is completed: No additional processing.
+    7. Booking is already NO_SHOW: No duplicate processing.
+    8. Multiple Celery task executions: Idempotent behaviour.
+    9. Resource becomes available for another booking after release.
+    10. Another user can successfully book the released remaining time (and past slot blocked).
+    11. Overlapping bookings remain prevented by PostgreSQL exclusion constraints.
+    12. Check-In and automatic release occurring concurrently stay consistent.
+    13. Timezone handling works correctly in Asia/Kolkata.
+    14. Requester & administrator notifications are generated only once.
+    """
+
+    def setUp(self):
+        from zoneinfo import ZoneInfo
+
+        self.ist = ZoneInfo('Asia/Kolkata')
+        self.res_type = ResourceType.objects.create(name="AI & Robotics Lab", icon="cpu")
+        self.admin = User.objects.create_user(
+            username="noshow_admin",
+            password="Password123!",
+            role=User.ROLE_ADMIN,
+            first_name="Campus",
+            last_name="Admin",
+        )
+        self.custodian = User.objects.create_user(
+            username="noshow_custodian",
+            password="Password123!",
+            role=User.ROLE_CUSTODIAN,
+        )
+        self.student1 = User.objects.create_user(
+            username="noshow_student1",
+            password="Password123!",
+            role=User.ROLE_STUDENT,
+            first_name="Aarav",
+            last_name="Sharma",
+        )
+        self.student2 = User.objects.create_user(
+            username="noshow_student2",
+            password="Password123!",
+            role=User.ROLE_STUDENT,
+            first_name="Priya",
+            last_name="Verma",
+        )
+        self.resource = Resource.objects.create(
+            name="Laboratory 1",
+            resource_type=self.res_type,
+            description="Main Computer Laboratory",
+            capacity=40,
+            location="Block 34 - 101",
+            custodian=self.custodian,
+            status=Resource.STATUS_AVAILABLE,
+        )
+
+        self.client_s1 = APIClient()
+        self.client_s1.credentials(HTTP_AUTHORIZATION='Token ' + Token.objects.create(user=self.student1).key)
+
+        self.client_s2 = APIClient()
+        self.client_s2.credentials(HTTP_AUTHORIZATION='Token ' + Token.objects.create(user=self.student2).key)
+
+    def _create_booking(self, requester, start_dt, end_dt, booking_status=Booking.STATUS_APPROVED,
+                        checked_in_at=None, no_show_at=None, is_active=True,
+                        kind=Booking.KIND_STANDARD, source=Booking.SOURCE_WEBSITE):
+        from psycopg2.extras import DateTimeTZRange
+
+        booking = Booking.objects.create(
+            requester=requester,
+            resource=self.resource,
+            purpose="Lab experimentation",
+            status=booking_status,
+            kind=kind,
+            source=source,
+            checked_in_at=checked_in_at,
+            no_show_at=no_show_at,
+        )
+        slot = BookingSlot.objects.create(
+            booking=booking,
+            resource=self.resource,
+            period=DateTimeTZRange(start_dt, end_dt),
+            is_active=is_active,
+        )
+        return booking, slot
+
+    def test_1_not_started_and_2_within_grace_not_released(self):
+        from unittest.mock import patch
+        from bookings.tasks import release_no_shows
+
+        slot_start = datetime(2026, 12, 10, 9, 0, tzinfo=self.ist)
+        slot_end = datetime(2026, 12, 10, 10, 0, tzinfo=self.ist)
+
+        # Future booking (starts at 11:00)
+        b_future, s_future = self._create_booking(
+            self.student1,
+            datetime(2026, 12, 10, 11, 0, tzinfo=self.ist),
+            datetime(2026, 12, 10, 12, 0, tzinfo=self.ist),
+        )
+        # Started at 09:00, currently 09:14 (1 minute left in 15m default grace)
+        b_grace, s_grace = self._create_booking(self.student2, slot_start, slot_end)
+
+        sim_now = datetime(2026, 12, 10, 9, 14, tzinfo=self.ist)
+        with patch('django.utils.timezone.now', return_value=sim_now):
+            released = release_no_shows()
+
+        self.assertEqual(released, 0)
+        b_future.refresh_from_db()
+        s_future.refresh_from_db()
+        b_grace.refresh_from_db()
+        s_grace.refresh_from_db()
+
+        self.assertEqual(b_future.status, Booking.STATUS_APPROVED)
+        self.assertTrue(s_future.is_active)
+        self.assertEqual(b_grace.status, Booking.STATUS_APPROVED)
+        self.assertTrue(s_grace.is_active)
+
+    def test_3_exceeded_grace_auto_releases_and_13_ist_and_14_notifications_and_8_idempotency(self):
+        from unittest.mock import patch
+        from django.conf import settings
+        from accounts.models import Notification
+        from bookings.tasks import release_no_shows
+
+        self.assertEqual(settings.TIME_ZONE, 'Asia/Kolkata')
+        self.assertEqual(settings.CHECKIN_GRACE_PERIOD_MINUTES, 15)
+
+        start_ist = datetime(2026, 12, 10, 9, 0, tzinfo=self.ist)
+        end_ist = datetime(2026, 12, 10, 10, 0, tzinfo=self.ist)
+        booking, slot = self._create_booking(self.student1, start_ist, end_ist)
+
+        # Pending, timetable hold, checked_in, cancelled, completed, existing no_show
+        b_pending, s_pending = self._create_booking(
+            self.student2,
+            datetime(2026, 12, 10, 7, 0, tzinfo=self.ist),
+            datetime(2026, 12, 10, 8, 0, tzinfo=self.ist),
+            booking_status=Booking.STATUS_PENDING,
+        )
+        b_timetable, s_timetable = self._create_booking(
+            self.student2,
+            datetime(2026, 12, 10, 8, 0, tzinfo=self.ist),
+            datetime(2026, 12, 10, 9, 0, tzinfo=self.ist),
+            booking_status=Booking.STATUS_APPROVED,
+            kind=Booking.KIND_TIMETABLE,
+        )
+
+        sim_now = datetime(2026, 12, 10, 9, 15, 0, tzinfo=self.ist)
+        with patch('django.utils.timezone.now', return_value=sim_now):
+            first_run = release_no_shows()
+            second_run = release_no_shows()
+            third_run = release_no_shows()
+
+        self.assertEqual(first_run, 1)
+        self.assertEqual(second_run, 0)
+        self.assertEqual(third_run, 0)
+
+        booking.refresh_from_db()
+        slot.refresh_from_db()
+        self.assertEqual(booking.status, Booking.STATUS_NO_SHOW)
+        self.assertEqual(booking.no_show_at, sim_now)
+        self.assertFalse(slot.is_active)
+        # Historical timestamps preserved on slot
+        self.assertEqual(slot.period.lower, start_ist)
+        self.assertEqual(slot.period.upper, end_ist)
+
+        # Pending & timetable holds untouched
+        b_pending.refresh_from_db()
+        s_pending.refresh_from_db()
+        b_timetable.refresh_from_db()
+        s_timetable.refresh_from_db()
+        self.assertEqual(b_pending.status, Booking.STATUS_PENDING)
+        self.assertTrue(s_pending.is_active)
+        self.assertEqual(b_timetable.status, Booking.STATUS_APPROVED)
+        self.assertTrue(s_timetable.is_active)
+
+        # Notifications created ONCE for requester & admin
+        req_notifs = Notification.objects.filter(user=self.student1, type=Notification.TYPE_NO_SHOW)
+        admin_notifs = Notification.objects.filter(user=self.admin, type=Notification.TYPE_NO_SHOW)
+        self.assertEqual(req_notifs.count(), 1)
+        self.assertEqual(admin_notifs.count(), 1)
+        self.assertIn("Laboratory 1", req_notifs.first().message)
+        self.assertIn("15-minute grace period", req_notifs.first().message)
+        self.assertIn("Laboratory 1", admin_notifs.first().message)
+
+    def test_4_checked_in_5_cancelled_6_completed_7_no_show_never_touched(self):
+        from unittest.mock import patch
+        from accounts.models import Notification
+        from bookings.tasks import release_no_shows
+
+        start_ist = datetime(2026, 12, 10, 9, 0, tzinfo=self.ist)
+        end_ist = datetime(2026, 12, 10, 10, 0, tzinfo=self.ist)
+        sim_now = datetime(2026, 12, 10, 9, 25, tzinfo=self.ist)
+
+        b_checked_in, s_checked_in = self._create_booking(
+            self.student1,
+            start_ist,
+            end_ist,
+            booking_status=Booking.STATUS_CHECKED_IN,
+            checked_in_at=start_ist + timedelta(minutes=2),
+            is_active=True,
+        )
+        b_cancelled, _ = self._create_booking(
+            self.student2,
+            start_ist + timedelta(hours=1),
+            end_ist + timedelta(hours=1),
+            booking_status=Booking.STATUS_CANCELLED,
+            is_active=False,
+        )
+        b_completed, _ = self._create_booking(
+            self.student1,
+            start_ist - timedelta(hours=2),
+            end_ist - timedelta(hours=2),
+            booking_status=Booking.STATUS_COMPLETED,
+            checked_in_at=start_ist - timedelta(hours=2),
+            is_active=False,
+        )
+        orig_no_show_at = start_ist - timedelta(minutes=30)
+        b_already_ns, _ = self._create_booking(
+            self.student2,
+            start_ist - timedelta(hours=1),
+            end_ist - timedelta(hours=1),
+            booking_status=Booking.STATUS_NO_SHOW,
+            no_show_at=orig_no_show_at,
+            is_active=False,
+        )
+        b_rejected, _ = self._create_booking(
+            self.student1,
+            start_ist,
+            end_ist,
+            booking_status=Booking.STATUS_REJECTED,
+            is_active=False,
+        )
+
+        with patch('django.utils.timezone.now', return_value=sim_now):
+            released = release_no_shows()
+
+        self.assertEqual(released, 0)
+        b_checked_in.refresh_from_db()
+        s_checked_in.refresh_from_db()
+        b_cancelled.refresh_from_db()
+        b_completed.refresh_from_db()
+        b_already_ns.refresh_from_db()
+        b_rejected.refresh_from_db()
+
+        self.assertEqual(b_checked_in.status, Booking.STATUS_CHECKED_IN)
+        self.assertTrue(s_checked_in.is_active)
+        self.assertEqual(b_cancelled.status, Booking.STATUS_CANCELLED)
+        self.assertEqual(b_completed.status, Booking.STATUS_COMPLETED)
+        self.assertEqual(b_already_ns.status, Booking.STATUS_NO_SHOW)
+        self.assertEqual(b_already_ns.no_show_at, orig_no_show_at)
+        self.assertEqual(b_rejected.status, Booking.STATUS_REJECTED)
+        self.assertEqual(Notification.objects.filter(type=Notification.TYPE_NO_SHOW).count(), 0)
+
+    def test_9_availability_10_rebook_remaining_time_and_11_postgres_overlap_guard(self):
+        from unittest.mock import patch
+        from bookings.tasks import release_no_shows
+
+        start_ist = datetime(2026, 12, 10, 9, 0, tzinfo=self.ist)
+        end_ist = datetime(2026, 12, 10, 10, 0, tzinfo=self.ist)
+        b1, _ = self._create_booking(self.student1, start_ist, end_ist)
+
+        avail_url = reverse('resource-availability', kwargs={'pk': self.resource.id})
+        book_url = reverse('booking-list-create')
+
+        # Before release: slot shows reserved in availability
+        sim_now = datetime(2026, 12, 10, 9, 16, tzinfo=self.ist)
+        with patch('django.utils.timezone.now', return_value=sim_now):
+            resp_before = self.client_s2.get(avail_url)
+            self.assertEqual(resp_before.status_code, status.HTTP_200_OK)
+            self.assertEqual(len(resp_before.data['events']), 1)
+
+            # Auto-release after 15m grace
+            released = release_no_shows()
+            self.assertEqual(released, 1)
+
+            # After release: resource availability no longer shows the active hold
+            resp_after = self.client_s2.get(avail_url)
+            self.assertEqual(resp_after.status_code, status.HTTP_200_OK)
+            self.assertEqual(len(resp_after.data['events']), 0)
+
+            # Past portion (09:00 - 09:10 at 09:16 IST) cannot be booked again
+            resp_past = self.client_s2.post(book_url, {
+                "resource": self.resource.id,
+                "start_time": datetime(2026, 12, 10, 9, 0, tzinfo=self.ist).isoformat(),
+                "end_time": datetime(2026, 12, 10, 9, 10, tzinfo=self.ist).isoformat(),
+                "purpose": "Attempt past slot",
+            }, format='json')
+            self.assertEqual(resp_past.status_code, status.HTTP_400_BAD_REQUEST)
+
+            # Student 2 books the remaining available time (09:16 - 10:00 IST)
+            resp_rebook = self.client_s2.post(book_url, {
+                "resource": self.resource.id,
+                "start_time": datetime(2026, 12, 10, 9, 16, tzinfo=self.ist).isoformat(),
+                "end_time": datetime(2026, 12, 10, 10, 0, tzinfo=self.ist).isoformat(),
+                "purpose": "Using released Lab 1 slot",
+            }, format='json')
+            self.assertEqual(resp_rebook.status_code, status.HTTP_201_CREATED)
+
+            # Overlapping booking (09:30 - 10:00 IST) is prevented by PostgreSQL exclusion constraint
+            resp_overlap = self.client_s1.post(book_url, {
+                "resource": self.resource.id,
+                "start_time": datetime(2026, 12, 10, 9, 30, tzinfo=self.ist).isoformat(),
+                "end_time": datetime(2026, 12, 10, 10, 0, tzinfo=self.ist).isoformat(),
+                "purpose": "Conflicting booking",
+            }, format='json')
+            self.assertEqual(resp_overlap.status_code, status.HTTP_409_CONFLICT)
+
+        # Direct DB constraint check on remaining active slot
+        from psycopg2.extras import DateTimeTZRange
+        b_extra = Booking.objects.create(
+            requester=self.student1,
+            resource=self.resource,
+            purpose="Direct DB constraint test",
+            status=Booking.STATUS_APPROVED,
+        )
+        with self.assertRaises(IntegrityError):
+            BookingSlot.objects.create(
+                booking=b_extra,
+                resource=self.resource,
+                period=DateTimeTZRange(
+                    datetime(2026, 12, 10, 9, 20, tzinfo=self.ist),
+                    datetime(2026, 12, 10, 9, 50, tzinfo=self.ist),
+                ),
+                is_active=True,
+            )
+
+        b1.refresh_from_db()
+        self.assertEqual(b1.status, Booking.STATUS_NO_SHOW)
+
+    def test_12_concurrent_checkin_and_no_show_release_consistency(self):
+        import threading
+        from django.db import connections
+        from unittest.mock import patch
+        from bookings.tasks import release_no_shows
+        from bookings.views import execute_booking_checkin
+
+        # Booking started 15 mins ago (exact boundary where checkin or release could win a race)
+        now = timezone.now()
+        start_dt = now - timedelta(minutes=15)
+        end_dt = now + timedelta(minutes=45)
+        booking, _ = self._create_booking(self.student1, start_dt, end_dt)
+
+        barrier = threading.Barrier(2)
+        results = {}
+
+        def run_release():
+            try:
+                barrier.wait(timeout=5)
+                # Force release with grace_minutes=15 while simulated time matches start+15m
+                with patch('django.utils.timezone.now', return_value=now):
+                    results['release'] = release_no_shows(grace_minutes=15)
+            except Exception as exc:
+                results['release_err'] = str(exc)
+            finally:
+                connections.close_all()
+
+        def run_checkin():
+            try:
+                barrier.wait(timeout=5)
+                with patch('django.utils.timezone.now', return_value=now):
+                    resp = execute_booking_checkin(booking, self.custodian, force=False)
+                results['checkin_status'] = resp.status_code
+            except Exception as exc:
+                results['checkin_err'] = str(exc)
+            finally:
+                connections.close_all()
+
+        t1 = threading.Thread(target=run_release)
+        t2 = threading.Thread(target=run_checkin)
+        t1.start()
+        t2.start()
+        t1.join(timeout=15)
+        t2.join(timeout=15)
+
+        booking.refresh_from_db()
+        active_slots = booking.slots.filter(is_active=True).count()
+
+        # Exactly one outcome must win cleanly; state must never become inconsistent
+        if booking.status == Booking.STATUS_CHECKED_IN:
+            self.assertIsNotNone(booking.checked_in_at)
+            self.assertIsNone(booking.no_show_at)
+            self.assertEqual(active_slots, 1)
+            self.assertEqual(results.get('release'), 0)
+            self.assertEqual(results.get('checkin_status'), 200)
+        else:
+            self.assertEqual(booking.status, Booking.STATUS_NO_SHOW)
+            self.assertIsNone(booking.checked_in_at)
+            self.assertIsNotNone(booking.no_show_at)
+            self.assertEqual(active_slots, 0)
+            self.assertEqual(results.get('release'), 1)
+            self.assertEqual(results.get('checkin_status'), 400)
+
+    def test_management_command_process_no_shows_delegates_consistently(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from unittest.mock import patch
+        from accounts.models import Notification
+
+        start_ist = datetime(2026, 12, 10, 9, 0, tzinfo=self.ist)
+        end_ist = datetime(2026, 12, 10, 10, 0, tzinfo=self.ist)
+        booking, slot = self._create_booking(self.student1, start_ist, end_ist)
+
+        sim_now = datetime(2026, 12, 10, 9, 20, tzinfo=self.ist)
+        out = StringIO()
+        with patch('django.utils.timezone.now', return_value=sim_now):
+            call_command('process_no_shows', stdout=out)
+
+        booking.refresh_from_db()
+        slot.refresh_from_db()
+        self.assertEqual(booking.status, Booking.STATUS_NO_SHOW)
+        self.assertFalse(slot.is_active)
+        self.assertEqual(Notification.objects.filter(user=self.student1, type=Notification.TYPE_NO_SHOW).count(), 1)
+        self.assertEqual(Notification.objects.filter(user=self.admin, type=Notification.TYPE_NO_SHOW).count(), 1)
+
+
+
 
 
 

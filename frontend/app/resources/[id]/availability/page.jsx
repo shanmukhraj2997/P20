@@ -81,9 +81,11 @@ export default function AvailabilityBookingPage({ params }) {
   }, [id]);
 
   useEffect(() => {
-    if (user && id) {
-      fetchAvailability();
-    }
+    if (!user || !id) return undefined;
+    fetchAvailability();
+    const handleFocus = () => fetchAvailability();
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
   }, [user, id, fetchAvailability]);
 
   // Handle Calendar Select
@@ -267,6 +269,14 @@ export default function AvailabilityBookingPage({ params }) {
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block shadow-2xs"></span>
                     <span>Available</span>
                   </div>
+                  <button
+                    type="button"
+                    onClick={fetchAvailability}
+                    disabled={loading}
+                    className="ml-1 px-2.5 py-0.5 rounded-full bg-white hover:bg-[#FFF3E6] text-[#D96A0B] border border-[#F58220]/30 font-semibold transition cursor-pointer disabled:opacity-50"
+                  >
+                    {loading ? 'Refreshing...' : 'Refresh'}
+                  </button>
                 </div>
               </div>
 

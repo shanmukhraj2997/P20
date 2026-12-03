@@ -48,6 +48,8 @@ export default function CheckInDeskPage() {
         params.status = 'checked_in';
       } else if (activeTab === 'completed') {
         params.status = 'completed';
+      } else if (activeTab === 'no_show') {
+        params.status = 'no_show';
       } else if (activeTab === 'eligible') {
         params.status = 'eligible';
       }
@@ -227,6 +229,7 @@ export default function CheckInDeskPage() {
                 { id: 'pending', label: 'Pending Check-In' },
                 { id: 'checked_in', label: 'Currently Occupied' },
                 { id: 'completed', label: 'Completed' },
+                { id: 'no_show', label: 'No Show' },
                 { id: 'all', label: 'All Statuses' },
               ].map(tab => (
                 <button
@@ -335,7 +338,7 @@ export default function CheckInDeskPage() {
                             </div>
                           </td>
                           <td className="px-4 py-3.5">
-                            <StatusBadge status={b.status} />
+                            <StatusBadge status={b.status} display={b.status_display} />
                           </td>
                           <td className="px-4 py-3.5 text-[11px] text-[#6B6B6B]">
                             {b.checked_in_at && (
@@ -350,7 +353,17 @@ export default function CheckInDeskPage() {
                                 {b.checked_out_by_name && <span className="text-[#6B6B6B]"> ({b.checked_out_by_name})</span>}
                               </div>
                             )}
-                            {!b.checked_in_at && !b.checked_out_at && (
+                            {b.status === 'no_show' && !b.checked_in_at && (
+                              <div className="text-amber-800 font-medium">
+                                Auto-Released (No Show)
+                                {b.no_show_at && (
+                                  <span className="text-[#6B6B6B]">
+                                    {' '}at {new Date(b.no_show_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {!b.checked_in_at && !b.checked_out_at && b.status !== 'no_show' && (
                               <span className="text-[#94A3B8] italic">Not checked in</span>
                             )}
                           </td>

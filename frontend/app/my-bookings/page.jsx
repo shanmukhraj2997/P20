@@ -399,6 +399,16 @@ export default function MyBookingsPage() {
                       </div>
 
                       <p className="text-xs text-[#6B6B6B] italic">Purpose: "{b.purpose}"</p>
+                      {b.status === 'no_show' && (
+                        <div className="mt-1.5 inline-flex items-start gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">
+                          <span className="font-bold uppercase tracking-wide shrink-0">NO SHOW:</span>
+                          <span>
+                            Automatically released because check-in was not completed within the permitted grace period
+                            {b.no_show_at ? ` (released at ${new Date(b.no_show_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })})` : ''}.
+                            The remaining slot time is available to other users.
+                          </span>
+                        </div>
+                      )}
                       {activeTab === 'staff' && (
                         <p className="text-xs text-[#F58220] font-medium">
                           Requester: {b.requester_name} ({b.requester_role})

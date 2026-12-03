@@ -162,7 +162,7 @@ MEDIA_ROOT = BASE_DIR / 'media'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Check-in Configuration
-CHECKIN_GRACE_PERIOD_MINUTES = config('CHECKIN_GRACE_PERIOD_MINUTES', default=30, cast=int)
+CHECKIN_GRACE_PERIOD_MINUTES = config('CHECKIN_GRACE_PERIOD_MINUTES', default=15, cast=int)
 
 # Celery & Redis Configuration
 REDIS_URL = config('REDIS_URL', default='redis://127.0.0.1:6379/0')

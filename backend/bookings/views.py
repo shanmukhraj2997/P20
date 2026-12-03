@@ -807,7 +807,7 @@ def execute_booking_checkin(booking, user, resource_id=None, force=False):
 
         if now > window_end:
             from django.conf import settings
-            grace = getattr(settings, 'CHECKIN_GRACE_PERIOD_MINUTES', 30)
+            grace = getattr(settings, 'CHECKIN_GRACE_PERIOD_MINUTES', 15)
             return Response({
                 "error": "checkin_window_closed",
                 "detail": f"Check-in window has expired. Check-in must be completed within {grace} minutes of start time.",
