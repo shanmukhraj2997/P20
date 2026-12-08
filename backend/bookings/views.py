@@ -1010,6 +1010,27 @@ class CheckInDashboardView(APIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 
+class ReleaseNoShowsView(APIView):
+    """
+    On-demand endpoint to release overdue bookings that missed the 15-minute
+    check-in grace period and free their slots for rebooking.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        from bookings.tasks import release_no_shows
+        released_count = release_no_shows()
+        message = (
+            f"Released {released_count} overdue no-show booking(s). Slot(s) are now available."
+            if released_count > 0
+            else "No overdue bookings past the 15-minute grace period were found."
+        )
+        return Response(
+            {"released_count": released_count, "message": message},
+            status=status.HTTP_200_OK,
+        )
+
+
 def generate_ics_calendar(bookings, calendar_name="Campus Bookings"):
     cal = Calendar()
     cal.add('prodid', '-//P20 Unified Campus Booking Platform//campus.edu//EN')

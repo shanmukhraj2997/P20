@@ -124,6 +124,7 @@ export const api = {
       const qs = new URLSearchParams(params).toString();
       return apiRequest(`/bookings/check-in-dashboard/${qs ? `?${qs}` : ''}`);
     },
+    releaseNoShows: () => apiRequest('/bookings/release-no-shows/', { method: 'POST' }),
     exportAllIcsUrl: () => `${getApiBaseUrl()}/bookings/export.ics`,
     exportBookingIcsUrl: (id) => `${getApiBaseUrl()}/bookings/${id}/export.ics`,
     downloadAllIcs: () => apiBlobRequest('/bookings/export.ics'),

@@ -172,6 +172,15 @@ export default function CheckInDeskPage() {
                 onChange={(e) => setDateFilter(e.target.value)}
                 className="bg-white/10 backdrop-blur-md border border-white/20 text-white text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-[#F58220]"
               />
+              {dateFilter && (
+                <button
+                  type="button"
+                  onClick={() => setDateFilter('')}
+                  className="bg-white/10 hover:bg-white/20 text-white/90 text-xs font-medium px-3 py-2 rounded-xl transition cursor-pointer"
+                >
+                  All Dates
+                </button>
+              )}
               <button
                 onClick={fetchBookings}
                 className="bg-white/15 hover:bg-white/25 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition cursor-pointer"
@@ -234,7 +243,12 @@ export default function CheckInDeskPage() {
               ].map(tab => (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    if (tab.id === 'no_show') {
+                      setDateFilter('');
+                    }
+                  }}
                   className={`text-xs px-3.5 py-1.5 rounded-lg font-semibold transition whitespace-nowrap cursor-pointer ${
                     activeTab === tab.id
                       ? 'bg-gradient-to-r from-[#F58220] to-[#FF9A3C] text-white shadow'

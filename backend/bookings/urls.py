@@ -2,7 +2,7 @@ from django.urls import path
 from bookings.views import (
     BookingListCreateView, BookingDetailView, BookingCancelView,
     BookingManageListView, BookingCheckInView, BookingCheckOutView,
-    CheckInDashboardView, BookingApproveView, BookingRejectView,
+    CheckInDashboardView, ReleaseNoShowsView, BookingApproveView, BookingRejectView,
     UserBookingsIcsExportView, BookingIcsExportView,
     TimetableImportView, TimetableListView, TimetableDetailView,
     TimetableCancelView, TimetableCsvExportView
@@ -16,6 +16,7 @@ urlpatterns = [
     path('export.ics', UserBookingsIcsExportView.as_view(), name='booking-export-ics'),
     path('manage/', BookingManageListView.as_view(), name='booking-manage-list'),
     path('check-in-dashboard/', CheckInDashboardView.as_view(), name='booking-check-in-dashboard'),
+    path('release-no-shows/', ReleaseNoShowsView.as_view(), name='booking-release-no-shows'),
     path('timetable/import/', TimetableImportView.as_view(), name='timetable-import'),
     path('timetable/export-csv/', TimetableCsvExportView.as_view(), name='timetable-export-csv'),
     path('timetable/<int:pk>/cancel/', TimetableCancelView.as_view(), name='timetable-cancel'),

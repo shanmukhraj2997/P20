@@ -33,6 +33,7 @@ export default function AvailabilityBookingPage({ params }) {
   const [availableConsumables, setAvailableConsumables] = useState([]);
   const [selectedConsumables, setSelectedConsumables] = useState({});
   const [submitting, setSubmitting] = useState(false);
+  const [releasingNoShows, setReleasingNoShows] = useState(false);
   const [bookingError, setBookingError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
 
@@ -98,6 +99,22 @@ export default function AvailabilityBookingPage({ params }) {
       const eTime = selectInfo.endStr.split('T')[1].substring(0, 5);
       setStartTime(sTime);
       setEndTime(eTime);
+    }
+  };
+
+  // Release overdue no-show bookings to free slots immediately
+  const handleReleaseNoShows = async () => {
+    setReleasingNoShows(true);
+    setBookingError(null);
+    setSuccessMessage(null);
+    try {
+      const res = await api.bookings.releaseNoShows();
+      setSuccessMessage(res.message || 'No-show check completed.');
+      await fetchAvailability();
+    } catch (err) {
+      setBookingError(err.message || 'Failed to release overdue no-show bookings.');
+    } finally {
+      setReleasingNoShows(false);
     }
   };
 
@@ -269,6 +286,15 @@ export default function AvailabilityBookingPage({ params }) {
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block shadow-2xs"></span>
                     <span>Available</span>
                   </div>
+                  <button
+                    type="button"
+                    onClick={handleReleaseNoShows}
+                    disabled={releasingNoShows || loading}
+                    className="ml-1 px-2.5 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-semibold transition cursor-pointer disabled:opacity-50"
+                    id="release-no-shows-btn"
+                  >
+                    {releasingNoShows ? 'Releasing...' : 'Release No-Shows'}
+                  </button>
                   <button
                     type="button"
                     onClick={fetchAvailability}
