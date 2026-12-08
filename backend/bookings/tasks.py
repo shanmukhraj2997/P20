@@ -174,21 +174,24 @@ def release_due_no_shows_if_needed(grace_minutes=None):
     worker (e.g., single-service deployments). Runs a fast EXISTS check first so
     normal requests pay minimal overhead when nothing is overdue.
     """
-    if grace_minutes is None:
-        grace_minutes = getattr(settings, 'CHECKIN_GRACE_PERIOD_MINUTES', 15)
-    grace_minutes = max(0, int(grace_minutes))
-    threshold = timezone.now() - timedelta(minutes=grace_minutes)
+    try:
+        if grace_minutes is None:
+            grace_minutes = getattr(settings, 'CHECKIN_GRACE_PERIOD_MINUTES', 15)
+        grace_minutes = max(0, int(grace_minutes))
+        threshold = timezone.now() - timedelta(minutes=grace_minutes)
 
-    has_due = (
-        Booking.objects.filter(
-            status__in=[Booking.STATUS_APPROVED, Booking.STATUS_CONFIRMED],
-            checked_in_at__isnull=True,
-            slots__is_active=True,
-            slots__period__startswith__lte=threshold,
+        has_due = (
+            Booking.objects.filter(
+                status__in=[Booking.STATUS_APPROVED, Booking.STATUS_CONFIRMED],
+                checked_in_at__isnull=True,
+                slots__is_active=True,
+                slots__period__startswith__lte=threshold,
+            )
+            .exclude(kind=Booking.KIND_TIMETABLE)
+            .exists()
         )
-        .exclude(kind=Booking.KIND_TIMETABLE)
-        .exists()
-    )
-    if has_due:
-        return release_no_shows(grace_minutes=grace_minutes)
+        if has_due:
+            return release_no_shows(grace_minutes=grace_minutes)
+    except Exception as exc:
+        logger.exception("On-demand no-show sweep failed: %s", exc)
     return 0

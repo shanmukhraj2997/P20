@@ -22,8 +22,13 @@ def send_notification(user, notification_type, message, title=None):
         read=False
     )
 
-    # 2. Dispatch email (console in dev, SMTP in prod)
-    if user.email:
+    # 2. Dispatch email (skip unconfigured SMTP in production so web requests never hang)
+    email_backend = getattr(settings, 'EMAIL_BACKEND', '')
+    smtp_unconfigured = (
+        email_backend == 'django.core.mail.backends.smtp.EmailBackend'
+        and not getattr(settings, 'EMAIL_HOST_USER', '')
+    )
+    if user.email and not smtp_unconfigured:
         try:
             subject = f"[P20 Campus Booking] {title}"
             email_body = f"Hello {user.get_full_name() or user.username},\n\n{message}\n\n--\nP20 Campus Resource Booking Platform"
