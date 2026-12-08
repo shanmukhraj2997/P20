@@ -22,6 +22,7 @@ export default function MyBookingsPage() {
   const [activeTab, setActiveTab] = useState('my'); // 'my' or 'staff'
   const [statusFilter, setStatusFilter] = useState('all');
   const [timelineFilter, setTimelineFilter] = useState('all'); // 'all', 'upcoming', 'past'
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [actionMsg, setActionMsg] = useState(null);
@@ -150,11 +151,21 @@ export default function MyBookingsPage() {
     }
     if (timelineFilter === 'upcoming') {
       if (!b.end_time) return false;
-      return new Date(b.end_time) >= new Date() && b.status !== 'cancelled';
+      if (!(new Date(b.end_time) >= new Date() && b.status !== 'cancelled')) return false;
+    } else if (timelineFilter === 'past') {
+      if (b.end_time && !(new Date(b.end_time) < new Date() || b.status === 'cancelled')) return false;
     }
-    if (timelineFilter === 'past') {
-      if (!b.end_time) return true;
-      return new Date(b.end_time) < new Date() || b.status === 'cancelled';
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      const qNoHash = q.replace(/^#/, '');
+      const matchesId = String(b.id) === qNoHash || `#${b.id}`.includes(q);
+      const matchesUser = (b.requester_username || '').toLowerCase().includes(q)
+        || (b.requester_name || '').toLowerCase().includes(q);
+      const matchesResource = (b.resource_name || '').toLowerCase().includes(q);
+      const matchesPurpose = (b.purpose || '').toLowerCase().includes(q);
+      if (!matchesId && !matchesUser && !matchesResource && !matchesPurpose) {
+        return false;
+      }
     }
     return true;
   });
@@ -260,8 +271,27 @@ export default function MyBookingsPage() {
               )}
             </div>
 
-            {/* Timeline & Status Filters */}
+            {/* Timeline, Status & Search Filters */}
             <div className="flex flex-wrap items-center gap-3 text-xs">
+              <div className="relative">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search username, name, or booking ID..."
+                  className="w-56 sm:w-64 pl-3 pr-7 py-1.5 bg-[#F5F5F5] border border-[#E5E5E5] rounded-lg text-xs text-[#111111] placeholder-[#6B6B6B] focus:outline-none focus:ring-2 focus:ring-[#F58220]"
+                  id="bookings-search-input"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2 top-1.5 text-[#6B6B6B] hover:text-[#111111] text-xs cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
               {/* Timeline segment */}
               <div className="flex items-center space-x-1 bg-[#F5F5F5] p-1 rounded-xl border border-[#E5E5E5]">
                 <button

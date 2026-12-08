@@ -17,6 +17,7 @@ export default function ApprovalsPage() {
 
   const [bookings, setBookings] = useState([]);
   const [filter, setFilter] = useState('pending'); // 'pending' or 'all'
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [actionMsg, setActionMsg] = useState(null);
@@ -174,8 +175,28 @@ export default function ApprovalsPage() {
               </p>
             </div>
 
-            {/* Filter Tabs */}
-            <div className="flex items-center bg-white p-1 rounded-xl border border-[#E5E5E5] self-start sm:self-auto shadow-2xs">
+            {/* Search & Filter Tabs */}
+            <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+              <div className="relative">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search username, name, or booking ID..."
+                  className="w-56 sm:w-64 pl-3 pr-7 py-1.5 bg-white border border-[#E5E5E5] rounded-xl text-xs text-[#111111] placeholder-[#6B6B6B] focus:outline-none focus:ring-2 focus:ring-[#F58220] shadow-2xs"
+                  id="approvals-search-input"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2.5 top-1.5 text-[#6B6B6B] hover:text-[#111111] text-xs cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center bg-white p-1 rounded-xl border border-[#E5E5E5] shadow-2xs">
               <button
                 onClick={() => setFilter('pending')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
@@ -196,6 +217,7 @@ export default function ApprovalsPage() {
               >
                 All Scope Bookings
               </button>
+              </div>
             </div>
           </div>
 
@@ -233,9 +255,31 @@ export default function ApprovalsPage() {
           )}
 
           {/* Bookings Queue Cards */}
-          {!loading && !error && bookings.length > 0 && (
+          {(() => {
+            const filteredBookings = bookings.filter((b) => {
+              if (!searchQuery.trim()) return true;
+              const q = searchQuery.trim().toLowerCase();
+              const qNoHash = q.replace(/^#/, '');
+              return (
+                String(b.id) === qNoHash
+                || `#${b.id}`.includes(q)
+                || (b.requester_username || '').toLowerCase().includes(q)
+                || (b.requester_name || '').toLowerCase().includes(q)
+                || (b.resource_name || '').toLowerCase().includes(q)
+                || (b.purpose || '').toLowerCase().includes(q)
+              );
+            });
+            if (!loading && !error && bookings.length > 0 && filteredBookings.length === 0) {
+              return (
+                <EmptyState
+                  title="No Matching Bookings"
+                  message="No bookings match your username or booking ID search."
+                />
+              );
+            }
+            return !loading && !error && filteredBookings.length > 0 && (
             <div className="space-y-4">
-              {bookings.map((booking) => {
+              {filteredBookings.map((booking) => {
                 const isPending = booking.status === 'pending';
                 return (
                   <div
@@ -338,7 +382,8 @@ export default function ApprovalsPage() {
                 );
               })}
             </div>
-          )}
+          );
+          })()}
 
           {/* Modal for Rejecting Booking with Mandatory Note */}
           {rejectingBooking && (

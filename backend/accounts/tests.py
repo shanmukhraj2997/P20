@@ -345,3 +345,45 @@ class PermissionClassTests(TestCase):
             )
             request = DummyRequest(user)
             self.assertTrue(perm_obj.has_permission(request, None))
+
+
+class NotificationDeleteAndExpiryTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.admin = User.objects.create_user(username="notif_admin", password="Password123!", role=User.ROLE_ADMIN)
+        self.student = User.objects.create_user(username="notif_student", password="Password123!", role=User.ROLE_STUDENT)
+
+    def test_only_admin_can_delete_notifications(self):
+        from accounts.models import Notification
+        student_notif = Notification.objects.create(user=self.student, title="S", message="Student msg")
+        admin_notif = Notification.objects.create(user=self.admin, title="A", message="Admin msg")
+
+        self.client.force_authenticate(user=self.student)
+        res_student = self.client.delete(f"/api/accounts/notifications/{student_notif.id}/")
+        self.assertEqual(res_student.status_code, 403)
+        self.assertTrue(Notification.objects.filter(id=student_notif.id).exists())
+
+        self.client.force_authenticate(user=self.admin)
+        res_admin = self.client.delete(f"/api/accounts/notifications/{admin_notif.id}/")
+        self.assertEqual(res_admin.status_code, 200)
+        self.assertFalse(Notification.objects.filter(id=admin_notif.id).exists())
+
+    def test_non_admin_notifications_auto_expire_after_30_days(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from accounts.models import Notification
+
+        old_student = Notification.objects.create(user=self.student, title="Old S", message="Expired")
+        fresh_student = Notification.objects.create(user=self.student, title="Fresh S", message="Active")
+        old_admin = Notification.objects.create(user=self.admin, title="Old A", message="Preserved")
+
+        old_time = timezone.now() - timedelta(days=31)
+        Notification.objects.filter(id__in=[old_student.id, old_admin.id]).update(created_at=old_time)
+
+        self.client.force_authenticate(user=self.student)
+        res = self.client.get("/api/accounts/notifications/")
+        self.assertEqual(res.status_code, 200)
+
+        self.assertFalse(Notification.objects.filter(id=old_student.id).exists())
+        self.assertTrue(Notification.objects.filter(id=fresh_student.id).exists())
+        self.assertTrue(Notification.objects.filter(id=old_admin.id).exists())

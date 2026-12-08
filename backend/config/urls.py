@@ -10,7 +10,9 @@ from bookings.views import (
 )
 from bookings.analytics_views import AnalyticsDashboardView, BookingsCsvExportView, UsageCsvExportView
 from resources.views import ConsumableListCreateView, ConsumableDetailView, ConsumableStockAdjustView
-from accounts.views import NotificationListView, NotificationMarkReadView, NotificationMarkAllReadView
+from accounts.views import (
+    NotificationListView, NotificationMarkReadView, NotificationMarkAllReadView, NotificationDeleteView
+)
 
 urlpatterns = [
     path('', api_root, name='api-root'),
@@ -30,8 +32,9 @@ urlpatterns = [
     path('api/consumables/<int:pk>/', ConsumableDetailView.as_view(), name='config-consumable-detail'),
     path('api/consumables/<int:pk>/adjust-stock/', ConsumableStockAdjustView.as_view(), name='config-consumable-adjust-stock'),
     path('api/notifications/', NotificationListView.as_view(), name='config-notification-list'),
-    path('api/notifications/<int:pk>/read/', NotificationMarkReadView.as_view(), name='config-notification-mark-read'),
     path('api/notifications/mark-all-read/', NotificationMarkAllReadView.as_view(), name='config-notification-mark-all-read'),
+    path('api/notifications/<int:pk>/read/', NotificationMarkReadView.as_view(), name='config-notification-mark-read'),
+    path('api/notifications/<int:pk>/', NotificationDeleteView.as_view(), name='config-notification-delete'),
     path('api/analytics/dashboard/', AnalyticsDashboardView.as_view(), name='config-analytics-dashboard'),
     path('api/analytics/reports/bookings/export-csv/', BookingsCsvExportView.as_view(), name='config-analytics-bookings-csv'),
     path('api/analytics/reports/usage/export-csv/', UsageCsvExportView.as_view(), name='config-analytics-usage-csv'),

@@ -158,6 +158,9 @@ class NotificationListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
+        from accounts.notifications import cleanup_expired_notifications
+        cleanup_expired_notifications(days=30)
+
         qs = Notification.objects.filter(user=request.user)
         unread_only = request.query_params.get('unread_only') in ['true', '1']
         if unread_only:
@@ -191,6 +194,20 @@ class NotificationMarkAllReadView(APIView):
             "message": f"All {updated_count} unread notifications marked as read.",
             "marked_count": updated_count
         }, status=status.HTTP_200_OK)
+
+
+class NotificationDeleteView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, pk, *args, **kwargs):
+        if not (request.user.is_admin_role or request.user.is_superuser):
+            return Response(
+                {"detail": "Only administrators can delete notifications."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        notification = get_object_or_404(Notification, pk=pk, user=request.user)
+        notification.delete()
+        return Response({"message": "Notification deleted."}, status=status.HTTP_200_OK)
 
 class ForgotPasswordView(APIView):
     permission_classes = [AllowAny]

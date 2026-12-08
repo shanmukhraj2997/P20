@@ -21,6 +21,7 @@ class PermissionSlipAuditLogSerializer(serializers.ModelSerializer):
 
 class PermissionSlipSerializer(serializers.ModelSerializer):
     requester_name = serializers.SerializerMethodField()
+    requester_username = serializers.CharField(source='requester.username', read_only=True)
     resource_name = serializers.CharField(source='resource.name', read_only=True)
     resource_location = serializers.CharField(source='resource.location', read_only=True)
     status_display = serializers.CharField(source='get_verification_status_display', read_only=True)
@@ -31,7 +32,7 @@ class PermissionSlipSerializer(serializers.ModelSerializer):
     class Meta:
         model = PermissionSlip
         fields = [
-            'id', 'reference_number', 'requester', 'requester_name',
+            'id', 'reference_number', 'requester', 'requester_name', 'requester_username',
             'resource', 'resource_name', 'resource_location', 'department',
             'purpose', 'start_datetime', 'end_datetime', 'uploaded_document',
             'document_url', 'issuing_authority_name', 'issuing_authority_designation',

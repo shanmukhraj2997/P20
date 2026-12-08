@@ -218,6 +218,7 @@ export const api = {
     },
     markRead: (id) => apiRequest(`/accounts/notifications/${id}/read/`, { method: 'POST' }),
     markAllRead: () => apiRequest('/accounts/notifications/mark-all-read/', { method: 'POST' }),
+    delete: (id) => apiRequest(`/accounts/notifications/${id}/`, { method: 'DELETE' }),
   },
 
   // Analytics & Reporting (M9)

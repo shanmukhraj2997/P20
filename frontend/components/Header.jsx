@@ -52,6 +52,22 @@ export default function Header() {
     }
   };
 
+  const isAdminUser = user && (user.role === 'admin' || user.is_superuser);
+
+  const handleDeleteNotification = async (e, id) => {
+    e.stopPropagation();
+    try {
+      const target = notifications.find((n) => n.id === id);
+      await api.notifications.delete(id);
+      setNotifications((prev) => prev.filter((n) => n.id !== id));
+      if (target && !target.read) {
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+      }
+    } catch (err) {
+      // ignore
+    }
+  };
+
   const handleLogout = async () => {
     await logout();
     router.push('/login');
@@ -194,6 +210,20 @@ export default function Header() {
                             </div>
                             {!n.read && (
                               <span className="w-2 h-2 rounded-full bg-[#F58220] mt-1 shrink-0" />
+                            )}
+                            {isAdminUser && (
+                              <button
+                                type="button"
+                                onClick={(e) => handleDeleteNotification(e, n.id)}
+                                aria-label="Delete notification"
+                                title="Delete notification"
+                                className="p-1 rounded-lg text-[#6B6B6B] hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0 cursor-pointer"
+                                id={`delete-notif-${n.id}`}
+                              >
+                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                              </button>
                             )}
                           </div>
                         ))

@@ -95,16 +95,22 @@ class PermissionSlipListCreateView(APIView):
         if dept_filter:
             queryset = queryset.filter(department__icontains=dept_filter)
 
-        search_query = request.query_params.get('search')
+        search_query = (request.query_params.get('search') or '').strip()
         if search_query:
-            queryset = queryset.filter(
+            q_filter = (
                 Q(reference_number__icontains=search_query)
                 | Q(purpose__icontains=search_query)
                 | Q(issuing_authority_name__icontains=search_query)
                 | Q(requester__first_name__icontains=search_query)
                 | Q(requester__last_name__icontains=search_query)
                 | Q(requester__username__icontains=search_query)
+                | Q(requester__email__icontains=search_query)
+                | Q(resource__name__icontains=search_query)
             )
+            cleaned_id = search_query.lstrip('#')
+            if cleaned_id.isdigit():
+                q_filter |= Q(id=int(cleaned_id))
+            queryset = queryset.filter(q_filter)
 
         serializer = PermissionSlipSerializer(queryset, many=True, context={'request': request})
         return Response(serializer.data, status=status.HTTP_200_OK)

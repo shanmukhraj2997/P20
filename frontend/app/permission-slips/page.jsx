@@ -18,6 +18,7 @@ export default function PermissionSlipsPage() {
 
   const [activeTab, setActiveTab] = useState('list'); // 'list' or 'submit'
   const [slips, setSlips] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [resources, setResources] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -660,17 +661,56 @@ export default function PermissionSlipsPage() {
             </div>
           ) : (
             /* Submissions List */
-            <div>
-              {loading ? (
+            <div className="space-y-4">
+              <div className="glass-panel rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <span className="text-xs font-semibold text-[#111111]">
+                  Permission Slip Submissions ({slips.length})
+                </span>
+                <div className="relative w-full sm:w-72">
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search username, reference #, or slip ID..."
+                    className="w-full pl-3 pr-8 py-2 bg-white/80 border border-[#E5E5E5] rounded-xl text-xs text-[#111111] placeholder-[#6B6B6B] focus:outline-none focus:ring-2 focus:ring-[#F58220]"
+                    id="slips-search-input"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-2.5 top-2 text-[#6B6B6B] hover:text-[#111111] text-xs cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </div>
+              {(() => {
+                const filteredSlips = slips.filter((s) => {
+                  if (!searchQuery.trim()) return true;
+                  const q = searchQuery.trim().toLowerCase();
+                  const qNoHash = q.replace(/^#/, '');
+                  return (
+                    String(s.id) === qNoHash
+                    || `#${s.id}`.includes(q)
+                    || (s.reference_number || '').toLowerCase().includes(q)
+                    || (s.requester_username || '').toLowerCase().includes(q)
+                    || (s.requester_name || '').toLowerCase().includes(q)
+                    || (s.resource_name || '').toLowerCase().includes(q)
+                    || (s.purpose || '').toLowerCase().includes(q)
+                  );
+                });
+                return loading ? (
                 <div className="glass-panel rounded-3xl p-12 text-center text-[#6B6B6B] text-xs">Loading permission slips...</div>
               ) : error ? (
                 <div className="p-6 bg-rose-50/90 border border-rose-300 rounded-2xl text-rose-800 text-sm">
                   {error}
                 </div>
-              ) : slips.length === 0 ? (
+              ) : filteredSlips.length === 0 ? (
                 <EmptyState
-                  title="No Permission Slips Submitted"
-                  description="You have not submitted any official university permission slips yet."
+                  title={slips.length === 0 ? "No Permission Slips Submitted" : "No Matching Permission Slips"}
+                  description={slips.length === 0 ? "You have not submitted any official university permission slips yet." : "No permission slips match your search query."}
                 />
               ) : (
                 <div className="glass-panel rounded-3xl overflow-hidden">
@@ -688,7 +728,7 @@ export default function PermissionSlipsPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-black/5 font-normal">
-                        {slips.map((slip) => {
+                        {filteredSlips.map((slip) => {
                           const getBadgeColor = (st) => {
                             switch (st) {
                               case 'allocated': return 'bg-emerald-50 text-emerald-800 border-emerald-300';
@@ -754,7 +794,8 @@ export default function PermissionSlipsPage() {
                     </table>
                   </div>
                 </div>
-              )}
+              );
+              })()}
             </div>
           )}
 

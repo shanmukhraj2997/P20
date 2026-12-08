@@ -1,7 +1,9 @@
 import logging
+from datetime import timedelta
 from django.conf import settings
 from django.core.mail import send_mail
-from accounts.models import Notification
+from django.utils import timezone
+from accounts.models import Notification, User
 
 logger = logging.getLogger(__name__)
 
@@ -44,3 +46,22 @@ def send_notification(user, notification_type, message, title=None):
             logger.warning("Failed to dispatch email notification to %s: %s", user.email, e)
 
     return notification
+
+
+def cleanup_expired_notifications(days=30):
+    """
+    Auto-deletes notifications older than `days` days for non-admin users.
+    Administrators manage and delete their notifications manually.
+    """
+    try:
+        cutoff = timezone.now() - timedelta(days=days)
+        deleted_count, _ = (
+            Notification.objects.filter(created_at__lt=cutoff)
+            .exclude(user__role=User.ROLE_ADMIN)
+            .exclude(user__is_superuser=True)
+            .delete()
+        )
+        return deleted_count
+    except Exception as exc:
+        logger.warning("Failed to cleanup expired notifications: %s", exc)
+        return 0

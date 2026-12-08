@@ -1,7 +1,8 @@
 from django.urls import path
 from accounts.views import (
     RegisterView, LoginView, LogoutView, CurrentUserView, RoleListView, DashboardStatsView,
-    UserRoleUpdateView, NotificationListView, NotificationMarkReadView, NotificationMarkAllReadView,
+    UserRoleUpdateView, NotificationListView, NotificationMarkReadView,
+    NotificationMarkAllReadView, NotificationDeleteView,
     ForgotPasswordView, ResetPasswordView
 )
 
@@ -16,6 +17,7 @@ urlpatterns = [
     path('dashboard-stats/', DashboardStatsView.as_view(), name='dashboard-stats'),
     path('users/<int:pk>/role/', UserRoleUpdateView.as_view(), name='user-role-update'),
     path('notifications/', NotificationListView.as_view(), name='notification-list'),
-    path('notifications/<int:pk>/read/', NotificationMarkReadView.as_view(), name='notification-mark-read'),
     path('notifications/mark-all-read/', NotificationMarkAllReadView.as_view(), name='notification-mark-all-read'),
+    path('notifications/<int:pk>/read/', NotificationMarkReadView.as_view(), name='notification-mark-read'),
+    path('notifications/<int:pk>/', NotificationDeleteView.as_view(), name='notification-delete'),
 ]

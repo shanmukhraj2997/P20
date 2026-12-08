@@ -203,6 +203,7 @@ class BookingSerializer(serializers.ModelSerializer):
     resource_location = serializers.CharField(source='resource.location', read_only=True)
     resource_type_name = serializers.CharField(source='resource.resource_type.name', read_only=True)
     requester_name = serializers.SerializerMethodField()
+    requester_username = serializers.CharField(source='requester.username', read_only=True)
     requester_role = serializers.CharField(source='requester.get_role_display', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     source_display = serializers.CharField(source='get_source_display', read_only=True)
@@ -221,7 +222,7 @@ class BookingSerializer(serializers.ModelSerializer):
         model = Booking
         fields = [
             'id', 'resource', 'resource_name', 'resource_location', 'resource_type_name',
-            'requester', 'requester_name', 'requester_role', 'purpose', 'status', 'status_display',
+            'requester', 'requester_name', 'requester_username', 'requester_role', 'purpose', 'status', 'status_display',
             'kind', 'source', 'source_display', 'series', 'timetable_entry', 'consumables',
             'start_time', 'end_time', 'checked_in_at', 'checked_in_by_name',
             'checked_out_at', 'checked_out_by_name', 'can_check_out',

@@ -212,6 +212,20 @@ class BookingListCreateView(APIView):
         release_due_no_shows_if_needed()
 
         bookings = Booking.objects.filter(requester=request.user).prefetch_related('slots', 'resource', 'requester')
+        search = (request.query_params.get('search') or '').strip()
+        if search:
+            q_filter = (
+                models.Q(requester__username__icontains=search)
+                | models.Q(requester__first_name__icontains=search)
+                | models.Q(requester__last_name__icontains=search)
+                | models.Q(requester__email__icontains=search)
+                | models.Q(resource__name__icontains=search)
+                | models.Q(purpose__icontains=search)
+            )
+            cleaned_id = search.lstrip('#')
+            if cleaned_id.isdigit():
+                q_filter |= models.Q(id=int(cleaned_id))
+            bookings = bookings.filter(q_filter)
         serializer = BookingSerializer(bookings, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -559,6 +573,21 @@ class BookingManageListView(APIView):
         status_param = request.query_params.get('status')
         if status_param:
             qs = qs.filter(status=status_param.strip().lower())
+
+        search = (request.query_params.get('search') or '').strip()
+        if search:
+            q_filter = (
+                models.Q(requester__username__icontains=search)
+                | models.Q(requester__first_name__icontains=search)
+                | models.Q(requester__last_name__icontains=search)
+                | models.Q(requester__email__icontains=search)
+                | models.Q(resource__name__icontains=search)
+                | models.Q(purpose__icontains=search)
+            )
+            cleaned_id = search.lstrip('#')
+            if cleaned_id.isdigit():
+                q_filter |= models.Q(id=int(cleaned_id))
+            qs = qs.filter(q_filter)
 
         qs = qs.prefetch_related('slots', 'resource', 'requester').order_by('-created_at')
         serializer = BookingSerializer(qs, many=True)
