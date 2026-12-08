@@ -3156,6 +3156,28 @@ class AutomaticNoShowReleaseTests(TransactionTestCase):
         self.assertEqual(Notification.objects.filter(user=self.student1, type=Notification.TYPE_NO_SHOW).count(), 1)
         self.assertEqual(Notification.objects.filter(user=self.admin, type=Notification.TYPE_NO_SHOW).count(), 1)
 
+    def test_on_demand_no_show_sweep_runs_on_booking_list_without_celery_beat(self):
+        from unittest.mock import patch
+        from rest_framework.test import APIClient
+
+        start_ist = datetime(2026, 12, 10, 9, 0, tzinfo=self.ist)
+        end_ist = datetime(2026, 12, 10, 10, 0, tzinfo=self.ist)
+        booking, slot = self._create_booking(self.student1, start_ist, end_ist)
+
+        sim_now = datetime(2026, 12, 10, 9, 20, tzinfo=self.ist)
+        admin_client = APIClient()
+        admin_client.force_authenticate(user=self.admin)
+        with patch('django.utils.timezone.now', return_value=sim_now):
+            res = admin_client.get('/api/bookings/manage/')
+
+        self.assertEqual(res.status_code, 200)
+        booking.refresh_from_db()
+        slot.refresh_from_db()
+        self.assertEqual(booking.status, Booking.STATUS_NO_SHOW)
+        self.assertFalse(slot.is_active)
+        returned_row = next(item for item in res.json() if item['id'] == booking.id)
+        self.assertEqual(returned_row['status'], Booking.STATUS_NO_SHOW)
+
 
 
 

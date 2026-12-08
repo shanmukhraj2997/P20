@@ -208,11 +208,17 @@ class BookingListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
+        from bookings.tasks import release_due_no_shows_if_needed
+        release_due_no_shows_if_needed()
+
         bookings = Booking.objects.filter(requester=request.user).prefetch_related('slots', 'resource', 'requester')
         serializer = BookingSerializer(bookings, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     def post(self, request, *args, **kwargs):
+        from bookings.tasks import release_due_no_shows_if_needed
+        release_due_no_shows_if_needed()
+
         serializer = BookingCreateSerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
 
@@ -534,6 +540,9 @@ class BookingManageListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
+        from bookings.tasks import release_due_no_shows_if_needed
+        release_due_no_shows_if_needed()
+
         user = request.user
         if user.is_admin_role or user.is_facility_mgr_role or user.is_superuser:
             qs = Booking.objects.all()
@@ -929,6 +938,9 @@ class CheckInDashboardView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
+        from bookings.tasks import release_due_no_shows_if_needed
+        release_due_no_shows_if_needed()
+
         user = request.user
         role = getattr(user, 'role', '')
         is_admin_or_fm = (

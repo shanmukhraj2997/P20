@@ -166,3 +166,29 @@ def send_booking_reminders(lead_minutes=60):
 # Backwards compatibility aliases
 check_no_shows = release_no_shows
 check_no_shows_task = release_no_shows
+
+
+def release_due_no_shows_if_needed(grace_minutes=None):
+    """
+    Lightweight on-demand no-show sweep for environments without a running Celery Beat
+    worker (e.g., single-service deployments). Runs a fast EXISTS check first so
+    normal requests pay minimal overhead when nothing is overdue.
+    """
+    if grace_minutes is None:
+        grace_minutes = getattr(settings, 'CHECKIN_GRACE_PERIOD_MINUTES', 15)
+    grace_minutes = max(0, int(grace_minutes))
+    threshold = timezone.now() - timedelta(minutes=grace_minutes)
+
+    has_due = (
+        Booking.objects.filter(
+            status__in=[Booking.STATUS_APPROVED, Booking.STATUS_CONFIRMED],
+            checked_in_at__isnull=True,
+            slots__is_active=True,
+            slots__period__startswith__lte=threshold,
+        )
+        .exclude(kind=Booking.KIND_TIMETABLE)
+        .exists()
+    )
+    if has_due:
+        return release_no_shows(grace_minutes=grace_minutes)
+    return 0

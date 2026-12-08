@@ -418,7 +418,7 @@ export default function MyBookingsPage() {
 
                     <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                       {/* Check-In Action Button */}
-                      {['approved', 'confirmed'].includes(b.status) && (
+                      {['approved', 'confirmed'].includes(b.status) && b.kind !== 'timetable' && (
                         <button
                           onClick={() => handleCheckIn(b)}
                           disabled={actionLoadingId === b.id}
