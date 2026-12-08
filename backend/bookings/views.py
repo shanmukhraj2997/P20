@@ -955,7 +955,9 @@ class CheckInDashboardView(APIView):
         if not (is_admin_or_fm or is_custodian or is_dept_head):
             return Response({"detail": "Access restricted to custodians, facility managers, and staff."}, status=status.HTTP_403_FORBIDDEN)
 
-        queryset = Booking.objects.select_related(
+        queryset = Booking.objects.exclude(
+            kind=Booking.KIND_TIMETABLE
+        ).select_related(
             'resource', 'resource__resource_type', 'resource__custodian', 'requester'
         ).prefetch_related('slots', 'consumables', 'consumables__consumable')
 
