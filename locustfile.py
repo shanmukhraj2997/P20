@@ -26,8 +26,8 @@ from locust.exception import StopUser
 
 RESOURCE_ID = int(os.getenv("P20_RESOURCE_ID", "1"))
 
-USERNAME = os.getenv("P20_USERNAME")
-PASSWORD = os.getenv("P20_PASSWORD")
+USERNAME = os.getenv("P20_USERNAME") or "demo_student"
+PASSWORD = os.getenv("P20_PASSWORD") or "DemoPass123!"
 
 # This is an already-booked slot in your deployed database.
 # It is useful for the first test because we expect conflicts.
@@ -49,11 +49,6 @@ class P20CampusUser(HttpUser):
 
     def on_start(self):
         """Log in once when each virtual user starts."""
-
-        if not USERNAME or not PASSWORD:
-            raise StopUser(
-                "Set P20_USERNAME and P20_PASSWORD before starting Locust."
-            )
 
         with self.client.post(
             "/api/accounts/login/",

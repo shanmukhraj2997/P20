@@ -10,6 +10,14 @@ echo   [1] Web UI Mode   (Recommended for presentation graphs at http://localhos
 echo   [2] Headless Mode (Automated 30s terminal run with 500 users)
 echo.
 set /p MODE="Enter choice (1 or 2, default is 1): "
+if not defined MODE set "MODE=1"
+
+set "P20_USERNAME=demo_student"
+set "P20_PASSWORD=DemoPass123!"
+set /p P20_USERNAME="Username (default demo_student): "
+set /p P20_PASSWORD="Password (default DemoPass123!): "
+if not defined P20_USERNAME set "P20_USERNAME=demo_student"
+if not defined P20_PASSWORD set "P20_PASSWORD=DemoPass123!"
 
 if "%MODE%"=="2" (
     echo.
